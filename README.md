@@ -48,6 +48,10 @@ IMovies/
 ├── client/
 │   ├── src/
 │   │   ├── assets/
+│   │   │   ├── posters/
+│   │   │   │   ├── horizon-echoes.svg
+│   │   │   │   ├── monsoon-express.svg
+│   │   │   │   └── paper-lanterns.svg
 │   │   │   └── poster-fallback.svg
 │   │   ├── components/
 │   │   │   ├── AdminRoute.jsx
@@ -62,8 +66,11 @@ IMovies/
 │   │   │   ├── ProtectedRoute.jsx
 │   │   │   └── SeatLayout.jsx
 │   │   ├── context/
+│   │   │   ├── authContext.js
 │   │   │   └── AuthContext.jsx
 │   │   ├── hooks/
+│   │   │   ├── useAsyncResource.js
+│   │   │   ├── useAuth.js
 │   │   │   └── useDebounce.js
 │   │   ├── layouts/
 │   │   │   ├── AdminLayout.jsx
@@ -102,7 +109,8 @@ IMovies/
 │   │   │   ├── socket.js
 │   │   │   └── theaterShowService.js
 │   │   ├── utils/
-│   │   │   └── formatters.js
+│   │   │   ├── formatters.js
+│   │   │   └── posters.js
 │   │   ├── App.jsx
 │   │   ├── index.css
 │   │   └── main.jsx
@@ -276,7 +284,7 @@ npm run build
 ## Known Limitations
 
 - **Razorpay Live Test Mode:** Gateway flows are verified against a controlled mock gateway in automated backend tests; live Razorpay Test Mode checkout in the browser requires configuring valid test keys in `server/.env` (without them, `POST /api/payments/create-order` returns HTTP `503` and the checkout UI displays an unavailability banner).
-- **Sample Poster URLs:** Seeded sample movies use placeholder `example.com` poster URLs, so the UI renders its SVG fallback poster until valid hosted poster URLs are set in Admin Movies.
+- **Sample Poster Assets:** Seeded sample movies resolve automatically to original local SVG poster artwork in `client/src/assets/posters/`, while other movies with missing or failing image URLs fall back cleanly to `poster-fallback.svg` until hosted poster URLs are set in Admin Movies.
 - **Stateless Logout:** `POST /api/auth/logout` is stateless; issued JWTs remain valid until `JWT_EXPIRES_IN` expires unless discarded by the client.
 - **Notifications:** Email/SMS notifications are not yet implemented.
 

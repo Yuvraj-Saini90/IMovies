@@ -30,6 +30,7 @@ This document lists the implemented backend REST endpoints and Socket.io events 
 **Responses:**
 - `200 OK` (`/`): `{"message":"Welcome to the IMovies API"}`
 - `200 OK` (`/api/health`): `{"status":"ok","message":"IMovies server is running"}`
+- `503 Service Unavailable` (`/api/health` when database is disconnected): `{"status":"error","message":"Database connection unavailable"}`
 
 ---
 

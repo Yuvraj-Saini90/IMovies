@@ -4,8 +4,8 @@ import { pathToFileURL } from 'node:url'
 import express from 'express'
 import cors from 'cors'
 import dotenv from 'dotenv'
-import { connectDB } from './config/db.js'
-import { initSocket } from './config/socket.js'
+import { connectDB, disconnectDB, ensureDatabaseIndexes } from './config/db.js'
+import { initSocket, closeSocket } from './config/socket.js'
 import { releaseExpiredLocks } from './services/seatService.js'
 import healthRoutes from './routes/healthRoutes.js'
 import authRoutes from './routes/authRoutes.js'
@@ -77,6 +77,7 @@ export async function startServer() {
   initSocket(httpServer, CLIENT_URL)
 
   await connectDB()
+  await ensureDatabaseIndexes()
 
   // Periodically release expired temporary seat locks without deleting persistent seat documents
   const cleanupTimer = setInterval(() => {
@@ -89,6 +90,17 @@ export async function startServer() {
   httpServer.listen(PORT, () => {
     console.log(`IMovies server running on port ${PORT}`)
   })
+
+  const shutdown = async () => {
+    clearInterval(cleanupTimer)
+    await closeSocket()
+    await new Promise((resolve) => httpServer.close(resolve))
+    await disconnectDB()
+    process.exit(0)
+  }
+
+  process.once('SIGINT', shutdown)
+  process.once('SIGTERM', shutdown)
 
   return httpServer
 }

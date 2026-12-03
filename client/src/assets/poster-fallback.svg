@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" role="img" aria-label="IMovies poster placeholder">
+  <rect width="400" height="600" fill="#161922" />
+  <rect x="20" y="20" width="360" height="560" rx="12" fill="none" stroke="#2d3343" stroke-width="2" />
+  <circle cx="200" cy="240" r="64" fill="#1f2433" stroke="#c81e2b" stroke-width="3" />
+  <polygon points="184,214 234,240 184,266" fill="#c81e2b" />
+  <text x="200" y="352" text-anchor="middle" fill="#f3f4f6" font-family="system-ui, sans-serif" font-size="28" font-weight="700">IMovies</text>
+  <text x="200" y="388" text-anchor="middle" fill="#9ca3af" font-family="system-ui, sans-serif" font-size="14">Movie ticket booking made simple</text>
+</svg>

@@ -6,8 +6,86 @@ IMovies is a full-stack MERN (`MongoDB`, `Express.js`, `React.js`, `Node.js`) mo
 
 ## Current Status
 
-**Architecture & Design Complete (Pre-Implementation):**  
-All system architecture, database schema, feature specification, access control, user flow, and MVC pattern documents have been finalized. Application source code (`client/` and `server/`) has not been implemented yet.
+- **Architecture & Documentation:** Complete across six design documents in `docs/`.
+- **Frontend (`client/`):** Initialized with React and Vite (JavaScript), displaying a minimal starter page (`IMovies` — `Movie ticket booking made simple.`).
+- **Backend (`server/`):** Initialized with Node.js and Express (`type: "module"`), providing `GET /` and `GET /api/health` endpoints with CORS and JSON support.
+- **Pending Implementation:** Database integration (MongoDB Atlas / Mongoose), authentication and RBAC, movie/theater/show APIs, real-time seat locking (Socket.io), booking workflows, and Razorpay Test Mode payment integration are **planned but not implemented yet**.
+
+---
+
+## Project Structure
+
+```text
+IMovies/
+├── client/
+│   ├── src/
+│   │   ├── App.css
+│   │   ├── App.jsx
+│   │   ├── index.css
+│   │   └── main.jsx
+│   ├── .gitignore
+│   ├── .oxlintrc.json
+│   ├── index.html
+│   ├── package-lock.json
+│   ├── package.json
+│   └── vite.config.js
+├── server/
+│   ├── controllers/
+│   ├── models/
+│   ├── routes/
+│   ├── .env.example
+│   ├── package-lock.json
+│   ├── package.json
+│   └── server.js
+├── docs/
+│   ├── technical-architecture.md
+│   ├── er-diagram.md
+│   ├── features.md
+│   ├── roles-and-responsibilities.md
+│   ├── user-flow.md
+│   └── mvc-pattern.md
+├── .gitignore
+└── README.md
+```
+
+---
+
+## Local Setup and Running
+
+> **Windows PowerShell Note:** If script execution policy blocks `npm.ps1`, use `npm.cmd` instead of `npm` (for example, `npm.cmd install` and `npm.cmd run dev`).
+
+### 1. Frontend (`client/`)
+
+Default local URL: `http://localhost:5173`
+
+```bash
+cd client
+npm install
+npm run dev
+```
+
+### 2. Backend (`server/`)
+
+Default local port: `5000` (`http://localhost:5000`)
+
+```bash
+cd server
+npm install
+npm run dev
+```
+
+Available starter endpoints:
+- `GET /` — Returns a JSON welcome message
+- `GET /api/health` — Returns server health status JSON
+
+### Optional Environment Configuration
+
+The backend starts with default values (`PORT=5000`, `CLIENT_URL=http://localhost:5173`) even without a `.env` file. To override these locally, copy `server/.env.example` to `server/.env` and update the values as needed:
+
+```env
+PORT=5000
+CLIENT_URL=http://localhost:5173
+```
 
 ---
 

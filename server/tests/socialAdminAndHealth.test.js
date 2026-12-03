@@ -17,6 +17,7 @@ let adminToken = null
 let userAToken = null
 let userBToken = null
 let userAId = null
+let userAEmail = null
 let movieId = null
 
 test.before(async () => {
@@ -25,6 +26,7 @@ test.before(async () => {
   const userA = await createTestUser({ role: 'user', tracker })
   const userB = await createTestUser({ role: 'user', tracker })
   userAId = userA.user._id
+  userAEmail = userA.email
 
   adminToken = await loginAndGetToken(ctx.baseUrl, admin.email, admin.password)
   userAToken = await loginAndGetToken(ctx.baseUrl, userA.email, userA.password)
@@ -277,14 +279,14 @@ test('Admin endpoints enforce RBAC, protect user secrets, and compute revenue ac
   assert.ok(bookingsAdminBody.bookings.some((b) => b._id === String(b1._id)))
 
   const usersSearchRes = await fetch(
-    `${ctx.baseUrl}/api/admin/users?search=${encodeURIComponent(usersData.users[0].email)}`,
+    `${ctx.baseUrl}/api/admin/users?search=${encodeURIComponent(userAEmail)}`,
     {
       headers: { Authorization: `Bearer ${adminToken}` },
     }
   )
   assert.equal(usersSearchRes.status, 200)
   const usersSearchBody = await usersSearchRes.json()
-  assert.ok(usersSearchBody.users.length >= 1)
+  assert.ok(usersSearchBody.users.some((u) => u.email === userAEmail))
 
   const reviewsAdminRes = await fetch(`${ctx.baseUrl}/api/admin/reviews?movieId=${movieId}`, {
     headers: { Authorization: `Bearer ${adminToken}` },

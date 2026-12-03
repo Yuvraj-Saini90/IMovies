@@ -1,16 +1,18 @@
 # IMovies - Movie Ticket Booking Made Simple
 
-IMovies is a full-stack MERN (`MongoDB`, `Express.js`, `React.js`, `Node.js`) movie ticket booking web application supporting movie discovery, theater and show scheduling, real-time Socket.io seat locking, booking management, reviews, watchlists, Razorpay Test Mode checkout integration, and administrator reporting.
+IMovies is a full-stack MERN (`MongoDB`, `Express.js`, `React.js`, `Node.js`) movie ticket booking demonstration platform featuring fictional movies and cinemas, theater and show scheduling, real-time Socket.io seat locking, booking management, reviews, watchlists, configurable Demo / Razorpay Test Mode payment handling, optional email notifications, and administrator reporting.
 
 ---
 
 ## Current Status
 
-- **Architecture & API Documentation:** Complete across seven documents in `docs/`.
-- **Database & Backend (`server/`):** Implemented and verified against MongoDB Atlas (`imovies_test`), including all nine Mongoose models, authentication & RBAC, user profile, movie/theater/show CRUD, atomic seat locking, Socket.io live room updates, bookings, Razorpay Test Mode integration, favorites, reviews, admin listings/moderation/statistics, seed script, and automated integration tests.
-- **Frontend (`client/`):** Implemented with React, Vite, Bootstrap, React Router, Axios, React Icons, and `socket.io-client` across customer browsing, movie details & showtimes, real-time seat selection, countdown checkout, print-friendly confirmed digital tickets, bookings history, watchlist, customer profile, and the complete administrator portal.
-- **Payment Gateway Status:** Razorpay Test Mode order creation, HMAC signature verification, refunds, and webhooks are implemented and verified backend-side using a **controlled mock gateway**, while the frontend cleanly handles `503 Service Unavailable` when Razorpay keys are not configured. Live Razorpay Test Mode checkout requires adding `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` to `server/.env`.
-- **Notifications:** Email/SMS notification delivery is planned for a later phase and not yet implemented.
+- **Architecture, API & Guides (`docs/`):** Complete across nine Markdown documents plus 20 verified UI screenshots in `docs/screenshots/`.
+- **Database & Backend (`server/`):** Implemented and verified against MongoDB Atlas (`imovies_test`), including all nine Mongoose models, authentication & RBAC, user profile, movie/theater/show CRUD, atomic seat locking, Socket.io live room updates, bookings, configurable `PAYMENT_MODE=demo | razorpay`, optional Resend HTTPS email notifications, favorites, reviews, admin listings/moderation/statistics, seed script, and 14 automated integration tests.
+- **Frontend (`client/`):** Implemented with React, Vite, Bootstrap (`data-bs-theme="dark"`), React Router, Axios, React Icons, and `socket.io-client` across customer discovery, bespoke SVG sample movie posters, real-time seat selection, countdown checkout, print-friendly confirmed digital tickets, booking history, watchlist, customer profile, and the complete administrator portal.
+- **Payment Gateway Status:**
+  - **Simulated Demo Mode (`PAYMENT_MODE=demo`):** Explicitly restricted to isolated demo/test databases (`imovies_demo`, `imovies_test`), supporting simulated `success`, `failed`, and `cancelled` checkout flows and demo refunds without collecting card/UPI/banking details.
+  - **Razorpay Test Mode (`PAYMENT_MODE=razorpay`):** Order creation, HMAC signature verification, refunds, and webhooks are implemented and verified backend-side against a **controlled mock gateway** (`rzp_live_*` credentials are blocked). Live external Razorpay checkout and webhooks remain unverified until `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, and `RAZORPAY_WEBHOOK_SECRET` are added.
+- **Notifications:** Optional HTTPS transactional email delivery (via Resend `https://api.resend.com/emails`) is implemented for booking confirmations, cancellations, and refunds without invalidating confirmed bookings on delivery failures. SMS delivery is not implemented.
 
 ---
 
@@ -27,7 +29,7 @@ IMovies is a full-stack MERN (`MongoDB`, `Express.js`, `React.js`, `Node.js`) mo
 - **Authentication & User Profile:** Registration (`bcryptjs` hashing, `role: "user"` default), JWT login (`HS256`), stateless logout, `/api/auth/me`, `/api/users/profile` read/update, and auth rate limiting.
 - **Catalog & Scheduling:** Public browsing/filtering/pagination for `Movies`, `Theaters` (with embedded `screens` and `seatLayout`), and `Shows` (with concurrent overlap prevention and automatic per-show `Seats` generation).
 - **Real-Time Seat Management:** Atomic conditional seat locking (`lockExpiresAt`), multi-seat transactions, lazy and periodic expired lock cleanup without deleting persistent seat documents, and Socket.io broadcasts (`show_<showId>` rooms).
-- **Bookings & Payments:** Server-side paise calculation, unique `bookingReference`, idempotent pending bookings, cancellation (`refund_pending` tracking), Razorpay Test Mode order/verify/failure/refund/webhook handlers, and delayed-payment reconciliation safety.
+- **Bookings & Payments:** Server-side paise calculation, unique `bookingReference`, idempotent pending bookings, cancellation (`refund_pending` tracking), explicit `PAYMENT_MODE=demo | razorpay` support (`demo` isolated to demo/test DBs with simulated failures/refunds; `razorpay` blocking live keys), Razorpay webhook handlers, optional deduped transactional email notifications, and delayed-payment reconciliation safety.
 - **Watchlist, Reviews & Admin APIs:** Personal `Favorites`, `1–5` `Reviews` with computed movie ratings, admin moderation, user/booking/payment/review listings, and paise revenue statistics.
 
 ---
@@ -171,12 +173,14 @@ IMovies/
 │   │   └── seed.js
 │   ├── services/
 │   │   ├── bookingService.js
+│   │   ├── emailService.js
 │   │   ├── paymentService.js
 │   │   └── seatService.js
 │   ├── tests/
 │   │   ├── authAndModels.test.js
 │   │   ├── bookingPaymentSocket.test.js
 │   │   ├── catalog.test.js
+│   │   ├── demoAndNotifications.test.js
 │   │   ├── socialAdminAndHealth.test.js
 │   │   └── testHelper.js
 │   ├── .env.example
@@ -184,13 +188,18 @@ IMovies/
 │   ├── package.json
 │   └── server.js
 ├── docs/
+│   ├── screenshots/                # 20 verified UI screenshots
 │   ├── api-reference.md
+│   ├── demo-guide.md
+│   ├── deployment.md
 │   ├── er-diagram.md
 │   ├── features.md
 │   ├── mvc-pattern.md
 │   ├── roles-and-responsibilities.md
 │   ├── technical-architecture.md
 │   └── user-flow.md
+├── client/vercel.json
+├── render.yaml
 ├── .gitignore
 └── README.md
 ```
@@ -209,13 +218,16 @@ Copy `server/.env.example` to `server/.env` and fill in your credentials (`MONGO
 ```env
 PORT=5000
 CLIENT_URL=http://localhost:5173
-MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/imovies?retryWrites=true&w=majority
-MONGODB_DB_NAME=imovies
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster-url>/imovies_demo?retryWrites=true&w=majority
+MONGODB_DB_NAME=imovies_demo
 JWT_SECRET=replace_with_a_long_random_secret_key
 JWT_EXPIRES_IN=1h
+PAYMENT_MODE=demo
 RAZORPAY_KEY_ID=rzp_test_replace_with_key_id
 RAZORPAY_KEY_SECRET=replace_with_razorpay_key_secret
 RAZORPAY_WEBHOOK_SECRET=replace_with_razorpay_webhook_secret
+RESEND_API_KEY=re_replace_with_resend_api_key
+EMAIL_FROM=IMovies Demo <noreply@example.com>
 SEAT_LOCK_MINUTES=5
 ```
 
@@ -281,12 +293,26 @@ npm run build
 
 ---
 
+## Application Screenshots
+
+All 20 captured desktop (`1280x800`) and mobile (`390x844`) views are stored in [`docs/screenshots/`](./docs/screenshots):
+
+| Customer Journey | Admin & Mobile Views |
+| :--- | :--- |
+| ![Home](./docs/screenshots/01-home.png) | ![Admin Dashboard](./docs/screenshots/13-admin-dashboard.png) |
+| ![Movies Catalog](./docs/screenshots/04-movie-listings.png) | ![Admin Movies](./docs/screenshots/14-admin-movies.png) |
+| ![Seat Selection](./docs/screenshots/07-seat-selection.png) | ![Admin Bookings](./docs/screenshots/18-admin-bookings.png) |
+| ![Demo Checkout](./docs/screenshots/08-checkout.png) | ![Mobile Home](./docs/screenshots/19-mobile-home.png) |
+| ![Demo Ticket Confirmation](./docs/screenshots/09-booking-confirmation.png) | ![Mobile Seat Selection](./docs/screenshots/20-mobile-seat-selection.png) |
+
+---
+
 ## Known Limitations
 
-- **Razorpay Live Test Mode:** Gateway flows are verified against a controlled mock gateway in automated backend tests; live Razorpay Test Mode checkout in the browser requires configuring valid test keys in `server/.env` (without them, `POST /api/payments/create-order` returns HTTP `503` and the checkout UI displays an unavailability banner).
-- **Sample Poster Assets:** Seeded sample movies resolve automatically to original local SVG poster artwork in `client/src/assets/posters/`, while other movies with missing or failing image URLs fall back cleanly to `poster-fallback.svg` until hosted poster URLs are set in Admin Movies.
-- **Stateless Logout:** `POST /api/auth/logout` is stateless; issued JWTs remain valid until `JWT_EXPIRES_IN` expires unless discarded by the client.
-- **Notifications:** Email/SMS notifications are not yet implemented.
+- **Payments (Demo Mode vs. Live Razorpay):** Interactive browser checkout in this demonstration environment uses `PAYMENT_MODE=demo` on an isolated demonstration database (`imovies_demo` / `imovies_test`), clearly labeled *Demo Payment - No real money involved*. Real Razorpay Test Mode checkout and live external webhooks require verified `rzp_test_*` and webhook secrets in server environment variables; `rzp_live_*` credentials are blocked.
+- **Email & SMS Notifications:** Email delivery via Resend requires configuring `RESEND_API_KEY` and `EMAIL_FROM` (otherwise bookings skip email delivery and never falsely report sent emails); SMS notifications are not implemented.
+- **Stateless Logout:** `POST /api/auth/logout` clears client credentials; issued JWTs remain cryptographically valid until `JWT_EXPIRES_IN` expires.
+- **Free Cloud Hosting:** Render free-tier web services sleep after inactivity (causing a 30–60s cold start on first request). See [Deployment Guide](./docs/deployment.md).
 
 ---
 
@@ -299,3 +325,5 @@ npm run build
 - [User Flow Documentation](./docs/user-flow.md)
 - [MVC Pattern Architecture](./docs/mvc-pattern.md)
 - [API Reference](./docs/api-reference.md)
+- [Deployment Guide (Vercel, Render & MongoDB Atlas)](./docs/deployment.md)
+- [Demo Recording Guide](./docs/demo-guide.md)

@@ -251,11 +251,13 @@ Rate limiter applied to `/lock` and `/release` (`60` requests per `15` minutes).
 
 | Method | Path | Auth | Role | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| `POST` | `/api/payments/create-order` | Yes | Any (Owner) | Create Razorpay Test Mode order for a `pending` booking |
-| `POST` | `/api/payments/verify` | Yes | Any (Owner) | Verify signature & gateway capture; confirm booking transactionally |
-| `POST` | `/api/payments/failure` | Yes | Any (Owner) | Record checkout failure or cancellation |
+| `GET` | `/api/payments/config` | No | Public | Non-secret payment mode and readiness metadata (`demo` vs `razorpay`) |
+| `POST` | `/api/payments/create-order` | Yes | Any (Owner) | Create Razorpay Test Mode or Demo Mode order for a `pending` booking |
+| `POST` | `/api/payments/verify` | Yes | Any (Owner) | Verify Razorpay signature & capture; confirm booking transactionally |
+| `POST` | `/api/payments/demo/complete` | Yes | Any (Owner) | Resolve a simulated demo order (`success`, `failed`, or `cancelled`) on demo/test DB |
+| `POST` | `/api/payments/failure` | Yes | Any (Owner) | Record Razorpay checkout failure or cancellation |
 | `GET` | `/api/payments/booking/:bookingId` | Yes | Owner / `admin` | List payment attempts for a booking |
-| `POST` | `/api/payments/:paymentId/refund` | Yes | `admin` | Execute gateway refund for `refund_pending` payment |
+| `POST` | `/api/payments/:paymentId/refund` | Yes | `admin` | Execute gateway or demo refund for `refund_pending` payment |
 | `POST` | `/api/payments/webhook` | Webhook HMAC | Gateway | Handle `payment.captured`, `payment.failed`, `refund.processed` |
 
 ### `POST /api/payments/create-order`

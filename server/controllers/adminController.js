@@ -5,14 +5,20 @@ import Show from '../models/showModel.js'
 import Booking from '../models/bookingModel.js'
 import Payment from '../models/paymentModel.js'
 import Review from '../models/reviewModel.js'
-import { assertValidObjectId, parsePagination } from '../middleware/validate.js'
+import { assertValidObjectId, escapeRegex, parsePagination } from '../middleware/validate.js'
 
 export async function listUsers(req, res, next) {
   try {
+    const filter = {}
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
+      const regex = new RegExp(escapeRegex(req.query.search.trim()), 'i')
+      filter.$or = [{ name: regex }, { email: regex }]
+    }
+
     const { page, limit, skip } = parsePagination(req.query)
     const [total, users] = await Promise.all([
-      User.countDocuments(),
-      User.find()
+      User.countDocuments(filter),
+      User.find(filter)
         .select('_id name email phone role createdAt updatedAt')
         .sort({ createdAt: -1 })
         .skip(skip)
@@ -50,6 +56,9 @@ export async function listAllBookings(req, res, next) {
     if (req.query.userId) {
       assertValidObjectId(req.query.userId, 'userId')
       filter.userId = req.query.userId
+    }
+    if (typeof req.query.search === 'string' && req.query.search.trim()) {
+      filter.bookingReference = new RegExp(escapeRegex(req.query.search.trim()), 'i')
     }
 
     const { page, limit, skip } = parsePagination(req.query)
@@ -199,6 +208,47 @@ export async function getAdminStats(req, res, next) {
         netRevenuePaise,
         settledPaymentCount: successStats.count,
         refundedPaymentCount: refundedStats.count,
+      },
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+export async function listAllReviews(req, res, next) {
+  try {
+    const filter = {}
+    if (req.query.movieId) {
+      assertValidObjectId(req.query.movieId, 'movieId')
+      filter.movieId = req.query.movieId
+    }
+    if (req.query.rating !== undefined && req.query.rating !== '') {
+      const rating = Number(req.query.rating)
+      if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+        return res.status(400).json({ message: 'Rating filter must be between 1 and 5' })
+      }
+      filter.rating = rating
+    }
+
+    const { page, limit, skip } = parsePagination(req.query)
+    const [total, reviews] = await Promise.all([
+      Review.countDocuments(filter),
+      Review.find(filter)
+        .populate('userId', 'name email')
+        .populate('movieId', 'title')
+        .sort({ createdAt: -1 })
+        .skip(skip)
+        .limit(limit)
+        .lean(),
+    ])
+
+    return res.status(200).json({
+      reviews,
+      pagination: {
+        total,
+        page,
+        limit,
+        totalPages: Math.ceil(total / limit) || 1,
       },
     })
   } catch (error) {

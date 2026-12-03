@@ -266,10 +266,33 @@ test('Admin endpoints enforce RBAC, protect user secrets, and compute revenue ac
     stats.revenue.grossCapturedPaise - stats.revenue.refundedPaise
   )
 
-  const bookingsAdminRes = await fetch(`${ctx.baseUrl}/api/admin/bookings?status=confirmed`, {
+  const bookingsAdminRes = await fetch(
+    `${ctx.baseUrl}/api/admin/bookings?status=confirmed&search=${encodeURIComponent(b1.bookingReference)}`,
+    {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    }
+  )
+  assert.equal(bookingsAdminRes.status, 200)
+  const bookingsAdminBody = await bookingsAdminRes.json()
+  assert.ok(bookingsAdminBody.bookings.some((b) => b._id === String(b1._id)))
+
+  const usersSearchRes = await fetch(
+    `${ctx.baseUrl}/api/admin/users?search=${encodeURIComponent(usersData.users[0].email)}`,
+    {
+      headers: { Authorization: `Bearer ${adminToken}` },
+    }
+  )
+  assert.equal(usersSearchRes.status, 200)
+  const usersSearchBody = await usersSearchRes.json()
+  assert.ok(usersSearchBody.users.length >= 1)
+
+  const reviewsAdminRes = await fetch(`${ctx.baseUrl}/api/admin/reviews?movieId=${movieId}`, {
     headers: { Authorization: `Bearer ${adminToken}` },
   })
-  assert.equal(bookingsAdminRes.status, 200)
+  assert.equal(reviewsAdminRes.status, 200)
+  const reviewsAdminBody = await reviewsAdminRes.json()
+  assert.ok(Array.isArray(reviewsAdminBody.reviews))
+  assert.ok(reviewsAdminBody.pagination)
 
   const paymentsAdminRes = await fetch(`${ctx.baseUrl}/api/admin/payments?status=success`, {
     headers: { Authorization: `Bearer ${adminToken}` },

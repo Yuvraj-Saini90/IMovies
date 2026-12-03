@@ -117,7 +117,7 @@ export default function ProfilePage() {
                 type="text"
                 className="form-control im-input"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => setNameOverride(e.target.value)}
                 required
               />
             </div>
@@ -131,7 +131,7 @@ export default function ProfilePage() {
                 type="email"
                 className="form-control im-input"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => setEmailOverride(e.target.value)}
                 required
               />
             </div>
@@ -145,7 +145,7 @@ export default function ProfilePage() {
                 type="tel"
                 className="form-control im-input"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhoneOverride(e.target.value)}
                 required
               />
             </div>

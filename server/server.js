@@ -23,13 +23,25 @@ import { notFound, errorHandler } from './middleware/errorHandler.js'
 
 dotenv.config()
 
+export function parseAllowedOrigins(rawOrigin) {
+  const raw = rawOrigin || 'http://localhost:5173'
+  const list = raw
+    .split(',')
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean)
+  return list.length === 1 ? list[0] : list
+}
+
 export function createApp() {
   const app = express()
-  const clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173'
+  const allowedOrigin = parseAllowedOrigins(process.env.CLIENT_URL)
+
+  // Trust single reverse-proxy hop (Render / Vercel edge) for accurate rate-limit IP identification
+  app.set('trust proxy', 1)
 
   app.use(
     cors({
-      origin: clientOrigin,
+      origin: allowedOrigin,
     })
   )
 
@@ -70,7 +82,7 @@ export async function startServer() {
   }
 
   const PORT = process.env.PORT || 5000
-  const CLIENT_URL = process.env.CLIENT_URL || 'http://localhost:5173'
+  const CLIENT_URL = parseAllowedOrigins(process.env.CLIENT_URL)
 
   const app = createApp()
   const httpServer = createServer(app)
@@ -87,7 +99,7 @@ export async function startServer() {
   }, 60 * 1000)
   cleanupTimer.unref()
 
-  httpServer.listen(PORT, () => {
+  httpServer.listen(PORT, '0.0.0.0', () => {
     console.log(`IMovies server running on port ${PORT}`)
   })
 

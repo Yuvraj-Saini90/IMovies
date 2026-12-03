@@ -1,4 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { AuthContext } from './authContext.js'
 import { setAuthToken, setUnauthorizedHandler } from '../services/api.js'
 import {
   fetchCurrentUser,
@@ -8,7 +9,6 @@ import {
 } from '../services/authService.js'
 import { disconnectSocket } from '../services/socket.js'
 
-const AuthContext = createContext(null)
 const SESSION_TOKEN_KEY = 'imovies_auth_token'
 
 // sessionStorage keeps the token across page refreshes within the tab while avoiding persistent localStorage exposure;
@@ -40,13 +40,14 @@ export function AuthProvider({ children }) {
     return initial
   })
   const [user, setUser] = useState(null)
-  const [loading, setLoading] = useState(() => Boolean(readStoredToken()))
+  const [verifiedToken, setVerifiedToken] = useState('')
 
   const clearAuthState = useCallback(() => {
     setAuthToken(null)
     writeStoredToken(null)
     setTokenState(null)
     setUser(null)
+    setVerifiedToken('')
     disconnectSocket()
   }, [])
 
@@ -58,31 +59,25 @@ export function AuthProvider({ children }) {
   }, [clearAuthState])
 
   useEffect(() => {
-    if (!token) {
-      setLoading(false)
-      return
+    if (!token || verifiedToken === token) {
+      return undefined
     }
 
     const controller = new AbortController()
-    setLoading(true)
 
     fetchCurrentUser(controller.signal)
       .then((data) => {
         setUser(data.user)
+        setVerifiedToken(token)
       })
       .catch((error) => {
         if (error?.name !== 'CanceledError' && error?.code !== 'ERR_CANCELED') {
           clearAuthState()
         }
       })
-      .finally(() => {
-        if (!controller.signal.aborted) {
-          setLoading(false)
-        }
-      })
 
     return () => controller.abort()
-  }, [token, clearAuthState])
+  }, [token, verifiedToken, clearAuthState])
 
   const login = useCallback(async (credentials) => {
     const data = await loginUser(credentials)
@@ -90,6 +85,7 @@ export function AuthProvider({ children }) {
     writeStoredToken(data.token)
     setTokenState(data.token)
     setUser(data.user)
+    setVerifiedToken(data.token)
     return data
   }, [])
 
@@ -114,6 +110,8 @@ export function AuthProvider({ children }) {
     setUser(nextUser)
   }, [])
 
+  const loading = Boolean(token && verifiedToken !== token)
+
   return (
     <AuthContext.Provider
       value={{
@@ -131,12 +129,4 @@ export function AuthProvider({ children }) {
       {children}
     </AuthContext.Provider>
   )
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext)
-  if (!ctx) {
-    throw new Error('useAuth must be used inside AuthProvider')
-  }
-  return ctx
 }

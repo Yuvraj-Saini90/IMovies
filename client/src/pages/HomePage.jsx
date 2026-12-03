@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { FaSearch, FaTicketAlt } from 'react-icons/fa'
 import { fetchMovies } from '../services/movieService.js'
 import { addFavorite, fetchFavorites, removeFavorite } from '../services/socialService.js'
-import { extractErrorMessage } from '../services/api.js'
-import { useAuth } from '../context/AuthContext.jsx'
+import { useAuth } from '../hooks/useAuth.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import posterFallback from '../assets/poster-fallback.svg'
 import { formatDateIST, formatDuration } from '../utils/formatters.js'
+import { resolveMoviePoster } from '../utils/posters.js'
 import MovieCard from '../components/MovieCard.jsx'
 import Loader from '../components/Loader.jsx'
 import ErrorMessage from '../components/ErrorMessage.jsx'
@@ -16,48 +17,34 @@ export default function HomePage() {
   const { isAuthenticated } = useAuth()
   const navigate = useNavigate()
 
-  const [movies, setMovies] = useState([])
-  const [favoriteIds, setFavoriteIds] = useState(new Set())
   const [favoriteBusyId, setFavoriteBusyId] = useState(null)
   const [searchQuery, setSearchQuery] = useState('')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-  const [heroImgSrc, setHeroImgSrc] = useState(posterFallback)
+  const [failedHeroPosterUrl, setFailedHeroPosterUrl] = useState('')
 
-  const loadCatalog = useCallback(async (signal) => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await fetchMovies({ limit: 24, sortBy: 'releaseDate', order: 'desc' }, signal)
-      setMovies(data.movies || [])
-    } catch (err) {
-      const msg = extractErrorMessage(err, 'Unable to load movies right now.')
-      if (msg) setError(msg)
-    } finally {
-      if (!signal?.aborted) setLoading(false)
-    }
-  }, [])
+  const catalogFetcher = useCallback(
+    (signal) => fetchMovies({ limit: 24, sortBy: 'releaseDate', order: 'desc' }, signal),
+    []
+  )
+  const {
+    data: catalogData,
+    loading,
+    error,
+    refetch: loadCatalog,
+  } = useAsyncResource(catalogFetcher, 'home-catalog', {
+    fallbackError: 'Unable to load movies right now.',
+  })
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadCatalog(controller.signal)
-    return () => controller.abort()
-  }, [loadCatalog])
+  const movies = useMemo(() => catalogData?.movies || [], [catalogData])
 
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setFavoriteIds(new Set())
-      return
-    }
-    const controller = new AbortController()
-    fetchFavorites(controller.signal)
-      .then((data) => {
-        const ids = new Set((data.favorites || []).map((fav) => String(fav.movieId?._id || fav.movieId)))
-        setFavoriteIds(ids)
-      })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [isAuthenticated])
+  const favFetcher = useCallback((signal) => fetchFavorites(signal), [])
+  const { data: favData, setData: setFavData } = useAsyncResource(favFetcher, 'home-favorites', {
+    enabled: isAuthenticated,
+  })
+
+  const favoriteIds = useMemo(() => {
+    if (!isAuthenticated) return new Set()
+    return new Set((favData?.favorites || []).map((fav) => String(fav.movieId?._id || fav.movieId)))
+  }, [isAuthenticated, favData])
 
   const [nowTs] = useState(() => Date.now())
   const nowShowing = useMemo(
@@ -70,9 +57,9 @@ export default function HomePage() {
   )
   const featuredMovie = nowShowing[0] || movies[0] || null
 
-  useEffect(() => {
-    setHeroImgSrc(featuredMovie?.posterUrl || posterFallback)
-  }, [featuredMovie])
+  const resolvedHeroPoster = resolveMoviePoster(featuredMovie)
+  const heroImgSrc =
+    failedHeroPosterUrl === resolvedHeroPoster ? posterFallback : resolvedHeroPoster
 
   const genres = useMemo(() => {
     const set = new Set()
@@ -105,14 +92,18 @@ export default function HomePage() {
     try {
       if (favoriteIds.has(movieId)) {
         await removeFavorite(movieId)
-        setFavoriteIds((prev) => {
-          const next = new Set(prev)
-          next.delete(movieId)
-          return next
-        })
+        setFavData((prev) => ({
+          ...prev,
+          favorites: (prev?.favorites || []).filter(
+            (fav) => String(fav.movieId?._id || fav.movieId) !== String(movieId)
+          ),
+        }))
       } else {
         await addFavorite(movieId)
-        setFavoriteIds((prev) => new Set(prev).add(movieId))
+        setFavData((prev) => ({
+          ...prev,
+          favorites: [...(prev?.favorites || []), { movieId }],
+        }))
       }
     } catch {
       // Errors surface silently or on dedicated watchlist page
@@ -188,7 +179,9 @@ export default function HomePage() {
                   alt={`${featuredMovie.title} featured poster`}
                   className="im-poster-img"
                   onError={() => {
-                    if (heroImgSrc !== posterFallback) setHeroImgSrc(posterFallback)
+                    if (resolvedHeroPoster !== posterFallback) {
+                      setFailedHeroPosterUrl(resolvedHeroPoster)
+                    }
                   }}
                 />
               </div>

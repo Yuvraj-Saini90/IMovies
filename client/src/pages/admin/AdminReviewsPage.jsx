@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { fetchAdminReviews, moderateDeleteReview } from '../../services/adminService.js'
 import { fetchMovies } from '../../services/movieService.js'
 import { extractErrorMessage } from '../../services/api.js'
+import { useAsyncResource } from '../../hooks/useAsyncResource.js'
 import { formatDateTimeIST } from '../../utils/formatters.js'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
@@ -10,60 +11,45 @@ import Pagination from '../../components/Pagination.jsx'
 import ConfirmationDialog from '../../components/ConfirmationDialog.jsx'
 
 export default function AdminReviewsPage() {
-  const [reviews, setReviews] = useState([])
-  const [movies, setMovies] = useState([])
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 })
   const [movieId, setMovieId] = useState('')
   const [rating, setRating] = useState('')
   const [page, setPage] = useState(1)
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
 
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetchMovies({ limit: 100 }, controller.signal)
-      .then((res) => setMovies(res.movies || []))
-      .catch(() => {})
-    return () => controller.abort()
-  }, [])
+  const moviesFetcher = useCallback((signal) => fetchMovies({ limit: 100 }, signal), [])
+  const { data: moviesData } = useAsyncResource(moviesFetcher, 'admin-review-movie-options')
+  const movies = moviesData?.movies || []
 
-  const loadReviews = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const data = await fetchAdminReviews(
-          {
-            movieId: movieId || undefined,
-            rating: rating || undefined,
-            page,
-            limit: 10,
-          },
-          signal
-        )
-        setReviews(data.reviews || [])
-        setPagination(data.pagination || { page: 1, totalPages: 1, total: 0 })
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load reviews.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
+  const reviewsFetcher = useCallback(
+    (signal) =>
+      fetchAdminReviews(
+        {
+          movieId: movieId || undefined,
+          rating: rating || undefined,
+          page,
+          limit: 10,
+        },
+        signal
+      ),
     [movieId, rating, page]
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadReviews(controller.signal)
-    return () => controller.abort()
-  }, [loadReviews])
+  const {
+    data: reviewsData,
+    loading,
+    error,
+    refetch: loadReviews,
+  } = useAsyncResource(reviewsFetcher, `admin-reviews:${movieId}:${rating}:${page}`, {
+    fallbackError: 'Unable to load reviews.',
+  })
+
+  const reviews = reviewsData?.reviews || []
+  const pagination = reviewsData?.pagination || { page: 1, totalPages: 1, total: 0 }
 
   const handleConfirmDelete = async () => {
     if (!deleteTarget) return

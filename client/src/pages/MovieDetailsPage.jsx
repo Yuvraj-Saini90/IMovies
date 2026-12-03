@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import {
   FaCalendarAlt,
@@ -23,8 +23,10 @@ import {
 } from '../services/socialService.js'
 import { moderateDeleteReview } from '../services/adminService.js'
 import { extractErrorMessage } from '../services/api.js'
-import { useAuth } from '../context/AuthContext.jsx'
+import { useAuth } from '../hooks/useAuth.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import posterFallback from '../assets/poster-fallback.svg'
+import { resolveMoviePoster } from '../utils/posters.js'
 import {
   formatCurrencyPaise,
   formatDateIST,
@@ -45,13 +47,8 @@ export default function MovieDetailsPage() {
 
   const showtimesOnlyFocus = location.pathname.endsWith('/shows')
 
-  const [movie, setMovie] = useState(null)
-  const [shows, setShows] = useState([])
-  const [reviews, setReviews] = useState([])
-  const [reviewSummary, setReviewSummary] = useState({ averageRating: null, reviewCount: 0 })
-  const [isFavorite, setIsFavorite] = useState(false)
   const [favBusy, setFavBusy] = useState(false)
-  const [imgSrc, setImgSrc] = useState(posterFallback)
+  const [failedPosterUrl, setFailedPosterUrl] = useState('')
 
   const [selectedCity, setSelectedCity] = useState('')
   const [selectedDate, setSelectedDate] = useState('')
@@ -63,67 +60,59 @@ export default function MovieDetailsPage() {
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [reviewError, setReviewError] = useState('')
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  const loadMovieData = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const [movieData, showsData, reviewsData] = await Promise.all([
-          fetchMovieById(id, signal),
-          fetchShows({ movieId: id, status: 'scheduled', limit: 50 }, signal),
-          fetchMovieReviews(id, { limit: 20 }, signal),
-        ])
-
-        setMovie(movieData.movie)
-        setImgSrc(movieData.movie?.posterUrl || posterFallback)
-
-        const now = new Date()
-        const bookableShows = (showsData.shows || []).filter(
-          (show) => show.status === 'scheduled' && new Date(show.endTime) > now
-        )
-        setShows(bookableShows)
-
-        if (bookableShows.length > 0) {
-          setSelectedDate((prev) => prev || getIstDateKey(bookableShows[0].startTime))
-        }
-
-        setReviews(reviewsData.reviews || [])
-        setReviewSummary(reviewsData.summary || { averageRating: null, reviewCount: 0 })
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load movie details.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
-    [id]
-  )
-
-  useEffect(() => {
-    const controller = new AbortController()
-    loadMovieData(controller.signal)
-    return () => controller.abort()
-  }, [loadMovieData])
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setIsFavorite(false)
-      return
+  const movieDataFetcher = useCallback(async (signal) => {
+    const [movieData, showsData, reviewsData] = await Promise.all([
+      fetchMovieById(id, signal),
+      fetchShows({ movieId: id, status: 'scheduled', limit: 50 }, signal),
+      fetchMovieReviews(id, { limit: 20 }, signal),
+    ])
+    const now = new Date()
+    const bookableShows = (showsData.shows || []).filter(
+      (show) => show.status === 'scheduled' && new Date(show.endTime) > now
+    )
+    return {
+      movie: movieData.movie,
+      shows: bookableShows,
+      reviews: reviewsData.reviews || [],
+      reviewSummary: reviewsData.summary || { averageRating: null, reviewCount: 0 },
     }
-    const controller = new AbortController()
-    fetchFavorites(controller.signal)
-      .then((data) => {
-        const found = (data.favorites || []).some(
-          (fav) => String(fav.movieId?._id || fav.movieId) === String(id)
-        )
-        setIsFavorite(found)
-      })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [id, isAuthenticated])
+  }, [id])
+
+  const handleMovieDataLoaded = useCallback((loaded) => {
+    if (loaded?.shows?.length > 0) {
+      setSelectedDate((prev) => prev || getIstDateKey(loaded.shows[0].startTime))
+    }
+  }, [])
+
+  const {
+    data: detailsData,
+    loading,
+    error,
+    refetch: loadMovieData,
+    setData: setDetailsData,
+  } = useAsyncResource(movieDataFetcher, `movie-details:${id}`, {
+    fallbackError: 'Unable to load movie details.',
+    onSuccess: handleMovieDataLoaded,
+  })
+
+  const movie = detailsData?.movie || null
+  const shows = useMemo(() => detailsData?.shows || [], [detailsData])
+  const reviews = useMemo(() => detailsData?.reviews || [], [detailsData])
+  const reviewSummary = detailsData?.reviewSummary || { averageRating: null, reviewCount: 0 }
+  const resolvedPoster = resolveMoviePoster(movie)
+  const imgSrc = failedPosterUrl === resolvedPoster ? posterFallback : resolvedPoster
+
+  const favFetcher = useCallback((signal) => fetchFavorites(signal), [])
+  const { data: favData, setData: setFavData } = useAsyncResource(favFetcher, `movie-fav:${id}`, {
+    enabled: isAuthenticated,
+  })
+
+  const isFavorite = useMemo(() => {
+    if (!isAuthenticated) return false
+    return (favData?.favorites || []).some(
+      (fav) => String(fav.movieId?._id || fav.movieId) === String(id)
+    )
+  }, [isAuthenticated, favData, id])
 
   const cities = useMemo(() => {
     const set = new Set()
@@ -191,10 +180,18 @@ export default function MovieDetailsPage() {
     try {
       if (isFavorite) {
         await removeFavorite(id)
-        setIsFavorite(false)
+        setFavData((prev) => ({
+          ...prev,
+          favorites: (prev?.favorites || []).filter(
+            (fav) => String(fav.movieId?._id || fav.movieId) !== String(id)
+          ),
+        }))
       } else {
         await addFavorite(id)
-        setIsFavorite(true)
+        setFavData((prev) => ({
+          ...prev,
+          favorites: [...(prev?.favorites || []), { movieId: id }],
+        }))
       }
     } catch {
       // Keep current state on failure
@@ -205,8 +202,11 @@ export default function MovieDetailsPage() {
 
   const refreshReviews = async () => {
     const reviewsData = await fetchMovieReviews(id, { limit: 20 })
-    setReviews(reviewsData.reviews || [])
-    setReviewSummary(reviewsData.summary || { averageRating: null, reviewCount: 0 })
+    setDetailsData((prev) => ({
+      ...prev,
+      reviews: reviewsData.reviews || [],
+      reviewSummary: reviewsData.summary || { averageRating: null, reviewCount: 0 },
+    }))
   }
 
   const handleReviewSubmit = async (e) => {
@@ -285,7 +285,9 @@ export default function MovieDetailsPage() {
                   alt={`${movie.title} poster`}
                   className="im-poster-img"
                   onError={() => {
-                    if (imgSrc !== posterFallback) setImgSrc(posterFallback)
+                    if (resolvedPoster !== posterFallback) {
+                      setFailedPosterUrl(resolvedPoster)
+                    }
                   }}
                 />
               </div>
@@ -362,7 +364,7 @@ export default function MovieDetailsPage() {
                     href={movie.trailerUrl}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="btn btn-outline-secondary d-inline-flex align-items-center gap-2"
+                    className="btn btn-outline-light d-inline-flex align-items-center gap-2"
                   >
                     <span>Watch Trailer</span>
                     <FaExternalLinkAlt size={12} aria-hidden="true" />

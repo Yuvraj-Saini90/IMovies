@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { cancelBooking, fetchMyBookings } from '../services/bookingPaymentService.js'
 import { extractErrorMessage } from '../services/api.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import {
   formatCurrencyPaise,
   formatDateIST,
@@ -13,35 +14,23 @@ import EmptyState from '../components/EmptyState.jsx'
 import ConfirmationDialog from '../components/ConfirmationDialog.jsx'
 
 export default function BookingsPage() {
-  const [bookings, setBookings] = useState([])
   const [statusFilter, setStatusFilter] = useState('all')
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [cancelTarget, setCancelTarget] = useState(null)
   const [cancelling, setCancelling] = useState(false)
   const [actionError, setActionError] = useState('')
-
-  const loadBookings = useCallback(async (signal) => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await fetchMyBookings(signal)
-      setBookings(data.bookings || [])
-    } catch (err) {
-      const msg = extractErrorMessage(err, 'Unable to load your bookings.')
-      if (msg) setError(msg)
-    } finally {
-      if (!signal?.aborted) setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    loadBookings(controller.signal)
-    return () => controller.abort()
-  }, [loadBookings])
-
   const [nowTs] = useState(() => Date.now())
+
+  const fetcher = useCallback((signal) => fetchMyBookings(signal), [])
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadBookings,
+  } = useAsyncResource(fetcher, 'my-bookings', {
+    fallbackError: 'Unable to load your bookings.',
+  })
+
+  const bookings = useMemo(() => data?.bookings || [], [data])
 
   const filteredBookings = useMemo(() => {
     if (statusFilter === 'all') return bookings

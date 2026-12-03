@@ -1,0 +1,87 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" role="img" aria-labelledby="lanterns-title">
+  <title id="lanterns-title">Paper Lanterns Poster</title>
+  <defs>
+    <linearGradient id="pl-sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#1f122b" />
+      <stop offset="55%" stop-color="#3b1d36" />
+      <stop offset="100%" stop-color="#170f1c" />
+    </linearGradient>
+    <radialGradient id="pl-aura1" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fde68a" stop-opacity="0.85" />
+      <stop offset="55%" stop-color="#f97316" stop-opacity="0.35" />
+      <stop offset="100%" stop-color="#f97316" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="pl-lantern-warm" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fef08a" />
+      <stop offset="60%" stop-color="#f59e0b" />
+      <stop offset="100%" stop-color="#dc2626" />
+    </linearGradient>
+    <linearGradient id="pl-lantern-coral" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fed7aa" />
+      <stop offset="55%" stop-color="#fb7185" />
+      <stop offset="100%" stop-color="#be123c" />
+    </linearGradient>
+  </defs>
+
+  <rect width="400" height="600" fill="url(#pl-sky)" />
+
+  <!-- Festival Lantern Glows -->
+  <circle cx="110" cy="185" r="76" fill="url(#pl-aura1)" />
+  <circle cx="220" cy="155" r="95" fill="url(#pl-aura1)" />
+  <circle cx="308" cy="215" r="72" fill="url(#pl-aura1)" />
+  <circle cx="165" cy="295" r="68" fill="url(#pl-aura1)" />
+
+  <!-- Festoon Cables -->
+  <path d="M 0 110 Q 160 155 400 96" fill="none" stroke="#9d7bb0" stroke-width="1.5" opacity="0.6" />
+  <path d="M 0 185 Q 200 235 400 175" fill="none" stroke="#9d7bb0" stroke-width="1.3" opacity="0.5" />
+
+  <!-- Lantern 1 (Center Hero) -->
+  <g transform="translate(220,170)">
+    <line x1="0" y1="-40" x2="0" y2="-28" stroke="#fbbf24" stroke-width="1.5" />
+    <ellipse cx="0" cy="0" rx="34" ry="44" fill="url(#pl-lantern-warm)" />
+    <ellipse cx="0" cy="0" rx="18" ry="44" fill="none" stroke="#7c2d12" stroke-opacity="0.35" stroke-width="1.5" />
+    <rect x="-15" y="-47" width="30" height="6" rx="2" fill="#451a03" />
+    <rect x="-15" y="41" width="30" height="6" rx="2" fill="#451a03" />
+    <line x1="0" y1="47" x2="0" y2="66" stroke="#fbbf24" stroke-width="2" />
+  </g>
+
+  <!-- Lantern 2 (Left) -->
+  <g transform="translate(110,192)">
+    <line x1="0" y1="-60" x2="0" y2="-22" stroke="#fda4af" stroke-width="1.2" />
+    <ellipse cx="0" cy="0" rx="25" ry="33" fill="url(#pl-lantern-coral)" />
+    <ellipse cx="0" cy="0" rx="12" ry="33" fill="none" stroke="#881337" stroke-opacity="0.35" stroke-width="1.2" />
+    <rect x="-11" y="-36" width="22" height="5" rx="2" fill="#4c0519" />
+    <rect x="-11" y="31" width="22" height="5" rx="2" fill="#4c0519" />
+    <line x1="0" y1="36" x2="0" y2="52" stroke="#fda4af" stroke-width="1.6" />
+  </g>
+
+  <!-- Lantern 3 (Right) -->
+  <g transform="translate(308,220)">
+    <line x1="0" y1="-34" x2="0" y2="-20" stroke="#fbbf24" stroke-width="1.2" />
+    <ellipse cx="0" cy="0" rx="22" ry="30" fill="url(#pl-lantern-warm)" />
+    <rect x="-10" y="-33" width="20" height="5" rx="2" fill="#451a03" />
+    <rect x="-10" y="28" width="20" height="5" rx="2" fill="#451a03" />
+    <line x1="0" y1="33" x2="0" y2="48" stroke="#fbbf24" stroke-width="1.5" />
+  </g>
+
+  <!-- Lantern 4 (Lower Mid) -->
+  <g transform="translate(165,296)">
+    <line x1="0" y1="-88" x2="0" y2="-18" stroke="#fda4af" stroke-width="1.2" />
+    <ellipse cx="0" cy="0" rx="20" ry="26" fill="url(#pl-lantern-coral)" />
+    <rect x="-9" y="-29" width="18" height="4" rx="2" fill="#4c0519" />
+    <rect x="-9" y="24" width="18" height="4" rx="2" fill="#4c0519" />
+    <line x1="0" y1="28" x2="0" y2="42" stroke="#fda4af" stroke-width="1.4" />
+  </g>
+
+  <!-- Town Heritage Rooftops & Twin Bakery Awning -->
+  <path d="M 0 430 L 0 385 L 70 355 L 135 390 L 200 365 L 265 390 L 330 352 L 400 382 L 400 430 Z" fill="#130a18" />
+  <rect x="64" y="384" width="14" height="18" rx="2" fill="#fbbf24" opacity="0.7" />
+  <rect x="192" y="392" width="16" height="20" rx="2" fill="#fde047" opacity="0.75" />
+  <rect x="322" y="382" width="14" height="18" rx="2" fill="#fbbf24" opacity="0.7" />
+
+  <!-- Typography -->
+  <text x="200" y="476" text-anchor="middle" fill="#fde68a" font-family="system-ui,Segoe UI,sans-serif" font-size="11" font-weight="600" letter-spacing="4">WARMTH BY THE DOZEN</text>
+  <text x="200" y="518" text-anchor="middle" fill="#fffbeb" font-family="system-ui,Segoe UI,sans-serif" font-size="35" font-weight="800" letter-spacing="4">PAPER</text>
+  <text x="200" y="550" text-anchor="middle" fill="#fbbf24" font-family="system-ui,Segoe UI,sans-serif" font-size="27" font-weight="700" letter-spacing="4.5">LANTERNS</text>
+  <text x="200" y="578" text-anchor="middle" fill="#d8b4fe" font-family="system-ui,Segoe UI,sans-serif" font-size="10" letter-spacing="2">DIRECTED BY SIDDHARTH MENON</text>
+</svg>

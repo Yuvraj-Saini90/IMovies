@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   cancelBooking,
@@ -6,6 +6,7 @@ import {
   fetchBookingPayments,
 } from '../services/bookingPaymentService.js'
 import { extractErrorMessage } from '../services/api.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import {
   formatCurrencyPaise,
   formatDateIST,
@@ -18,50 +19,39 @@ import ConfirmationDialog from '../components/ConfirmationDialog.jsx'
 
 export default function BookingDetailsPage() {
   const { id } = useParams()
-  const [booking, setBooking] = useState(null)
-  const [payments, setPayments] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [cancelling, setCancelling] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [nowTs] = useState(() => Date.now())
 
-  const loadDetails = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const [bData, pData] = await Promise.all([
-          fetchBookingById(id, signal),
-          fetchBookingPayments(id, signal),
-        ])
-        setBooking(bData.booking)
-        setPayments(pData.payments || [])
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load booking details.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
-    [id]
-  )
+  const fetcher = useCallback(async (signal) => {
+    const [bData, pData] = await Promise.all([
+      fetchBookingById(id, signal),
+      fetchBookingPayments(id, signal),
+    ])
+    return { booking: bData.booking, payments: pData.payments || [] }
+  }, [id])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadDetails(controller.signal)
-    return () => controller.abort()
-  }, [loadDetails])
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadDetails,
+    setData,
+  } = useAsyncResource(fetcher, `booking:${id}`, {
+    fallbackError: 'Unable to load booking details.',
+  })
+
+  const booking = data?.booking || null
+  const payments = data?.payments || []
 
   const handleCancel = async () => {
     setCancelling(true)
     setActionError('')
     try {
-      const data = await cancelBooking(booking._id)
-      setBooking(data.booking)
+      const cancelled = await cancelBooking(booking._id)
       const pData = await fetchBookingPayments(booking._id)
-      setPayments(pData.payments || [])
+      setData({ booking: cancelled.booking, payments: pData.payments || [] })
       setConfirmOpen(false)
     } catch (err) {
       setActionError(extractErrorMessage(err, 'Unable to cancel booking.'))

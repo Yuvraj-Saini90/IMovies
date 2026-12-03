@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { fetchMovies } from '../../services/movieService.js'
 import {
   createShow,
@@ -8,6 +8,7 @@ import {
   updateShow,
 } from '../../services/theaterShowService.js'
 import { extractErrorMessage } from '../../services/api.js'
+import { useAsyncResource } from '../../hooks/useAsyncResource.js'
 import {
   formatCurrencyPaise,
   formatDateTimeIST,
@@ -31,18 +32,11 @@ function getCategoriesForScreen(theater, screenNumber) {
 }
 
 export default function AdminShowsPage() {
-  const [shows, setShows] = useState([])
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 })
-  const [movies, setMovies] = useState([])
-  const [theaters, setTheaters] = useState([])
-
   const [statusFilter, setStatusFilter] = useState('scheduled')
   const [movieFilter, setMovieFilter] = useState('')
   const [theaterFilter, setTheaterFilter] = useState('')
   const [page, setPage] = useState(1)
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
 
@@ -61,56 +55,46 @@ export default function AdminShowsPage() {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    async function loadOptions() {
-      try {
-        const [mRes, tRes] = await Promise.all([
-          fetchMovies({ limit: 100 }, controller.signal),
-          fetchTheaters({ limit: 100 }, controller.signal),
-        ])
-        setMovies(mRes.movies || [])
-        setTheaters(tRes.theaters || [])
-      } catch {
-        // Primary shows load will handle visible network issues if unreachable
-      }
-    }
-    loadOptions()
-    return () => controller.abort()
+  const optionsFetcher = useCallback(async (signal) => {
+    const [mRes, tRes] = await Promise.all([
+      fetchMovies({ limit: 100 }, signal),
+      fetchTheaters({ limit: 100 }, signal),
+    ])
+    return { movies: mRes.movies || [], theaters: tRes.theaters || [] }
   }, [])
 
-  const loadShows = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const data = await fetchShows(
-          {
-            status: statusFilter,
-            movieId: movieFilter || undefined,
-            theaterId: theaterFilter || undefined,
-            page,
-            limit: 10,
-          },
-          signal
-        )
-        setShows(data.shows || [])
-        setPagination(data.pagination || { page: 1, totalPages: 1, total: 0 })
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load shows.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
+  const { data: optionsData } = useAsyncResource(optionsFetcher, 'admin-shows-options')
+  const movies = useMemo(() => optionsData?.movies || [], [optionsData])
+  const theaters = useMemo(() => optionsData?.theaters || [], [optionsData])
+
+  const showsFetcher = useCallback(
+    (signal) =>
+      fetchShows(
+        {
+          status: statusFilter,
+          movieId: movieFilter || undefined,
+          theaterId: theaterFilter || undefined,
+          page,
+          limit: 10,
+        },
+        signal
+      ),
     [statusFilter, movieFilter, theaterFilter, page]
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadShows(controller.signal)
-    return () => controller.abort()
-  }, [loadShows])
+  const {
+    data: showsData,
+    loading,
+    error,
+    refetch: loadShows,
+  } = useAsyncResource(
+    showsFetcher,
+    `admin-shows:${statusFilter}:${movieFilter}:${theaterFilter}:${page}`,
+    { fallbackError: 'Unable to load shows.' }
+  )
+
+  const shows = showsData?.shows || []
+  const pagination = showsData?.pagination || { page: 1, totalPages: 1, total: 0 }
 
   const selectedTheater = useMemo(
     () => theaters.find((t) => t._id === theaterId) || null,

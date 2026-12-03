@@ -5,6 +5,7 @@ import { fetchShowById } from '../services/theaterShowService.js'
 import { createBooking, fetchShowSeats } from '../services/bookingPaymentService.js'
 import { getSocketClient } from '../services/socket.js'
 import { extractErrorMessage } from '../services/api.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import {
   formatCurrencyPaise,
   formatDateIST,
@@ -19,22 +20,39 @@ export default function SeatSelectionPage() {
   const { id: showId } = useParams()
   const navigate = useNavigate()
 
-  const [show, setShow] = useState(null)
-  const [seats, setSeats] = useState([])
   const [selectedSeatIds, setSelectedSeatIds] = useState([])
   const [socketConnected, setSocketConnected] = useState(false)
   const [socketNotice, setSocketNotice] = useState('')
-  const [loading, setLoading] = useState(true)
   const [submitting, setSubmitting] = useState(false)
-  const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [nowTs] = useState(() => Date.now())
 
+  const showAndSeatsFetcher = useCallback(async (signal) => {
+    const [showData, seatData] = await Promise.all([
+      fetchShowById(showId, signal),
+      fetchShowSeats(showId, signal),
+    ])
+    return { show: showData.show, seats: seatData.seats || [] }
+  }, [showId])
+
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadShowAndSeats,
+    setData,
+  } = useAsyncResource(showAndSeatsFetcher, `show-seats:${showId}`, {
+    fallbackError: 'Unable to load show seat layout.',
+  })
+
+  const show = data?.show || null
+  const seats = useMemo(() => data?.seats || [], [data])
+
   const refreshSeats = useCallback(
     async (signal) => {
-      const data = await fetchShowSeats(showId, signal)
-      const fetchedSeats = data.seats || []
-      setSeats(fetchedSeats)
+      const seatData = await fetchShowSeats(showId, signal)
+      const fetchedSeats = seatData.seats || []
+      setData((prev) => ({ show: prev?.show || null, seats: fetchedSeats }))
       setSelectedSeatIds((prev) => {
         const availableSet = new Set(
           fetchedSeats.filter((s) => s.status === 'available').map((s) => String(s._id))
@@ -42,34 +60,8 @@ export default function SeatSelectionPage() {
         return prev.filter((seatId) => availableSet.has(String(seatId)))
       })
     },
-    [showId]
+    [showId, setData]
   )
-
-  const loadShowAndSeats = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const [showData] = await Promise.all([
-          fetchShowById(showId, signal),
-          refreshSeats(signal),
-        ])
-        setShow(showData.show)
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load show seat layout.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
-    [showId, refreshSeats]
-  )
-
-  useEffect(() => {
-    const controller = new AbortController()
-    loadShowAndSeats(controller.signal)
-    return () => controller.abort()
-  }, [loadShowAndSeats])
 
   useEffect(() => {
     const socket = getSocketClient()
@@ -98,7 +90,7 @@ export default function SeatSelectionPage() {
     const handleSeatsUpdated = (payload) => {
       if (!payload || String(payload.showId) !== String(showId)) return
       const nextSeats = payload.seats || []
-      setSeats(nextSeats)
+      setData((prev) => ({ show: prev?.show || null, seats: nextSeats }))
       setSelectedSeatIds((prev) => {
         const availableSet = new Set(
           nextSeats.filter((s) => s.status === 'available').map((s) => String(s._id))
@@ -135,7 +127,7 @@ export default function SeatSelectionPage() {
       socket.off('seatsUpdated', handleSeatsUpdated)
       socket.off('seatError', handleSeatError)
     }
-  }, [showId, refreshSeats])
+  }, [showId, refreshSeats, setData])
 
   const handleToggleSeat = (seat) => {
     if (seat.status !== 'available') return

@@ -140,21 +140,41 @@ a:hover {
 }
 
 .im-input,
-.im-select {
+.im-select,
+.form-control,
+.form-select {
   background-color: var(--im-surface-alt);
   border: 1px solid var(--im-border);
   color: var(--im-text);
 }
 
 .im-input:focus,
-.im-select:focus {
+.im-select:focus,
+.form-control:focus,
+.form-select:focus {
   background-color: var(--im-surface-alt);
   border-color: var(--im-accent);
   color: var(--im-text);
   box-shadow: 0 0 0 0.2rem rgba(200, 30, 43, 0.25);
 }
 
-.im-input::placeholder {
+select.form-select {
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23d1d5db' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 14px 10px;
+  padding-right: 2.25rem;
+}
+
+select.form-select::picker-icon {
+  display: none;
+}
+
+.im-input::placeholder,
+.form-control::placeholder {
   color: #8b94a8;
 }
 

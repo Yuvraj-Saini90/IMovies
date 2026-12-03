@@ -13,7 +13,7 @@ import {
   FaTimes,
   FaUsers,
 } from 'react-icons/fa'
-import { useAuth } from '../context/AuthContext.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 
 const ADMIN_LINKS = [
   { to: '/admin', label: 'Dashboard', icon: FaChartBar, end: true },

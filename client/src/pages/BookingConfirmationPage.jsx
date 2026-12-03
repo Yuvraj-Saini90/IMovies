@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { FaCheckCircle, FaPrint } from 'react-icons/fa'
 import { fetchBookingById, fetchBookingPayments } from '../services/bookingPaymentService.js'
-import { extractErrorMessage } from '../services/api.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import {
   formatCurrencyPaise,
   formatDateIST,
@@ -14,40 +14,29 @@ import ErrorMessage from '../components/ErrorMessage.jsx'
 
 export default function BookingConfirmationPage() {
   const { id } = useParams()
-  const [booking, setBooking] = useState(null)
-  const [payments, setPayments] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
 
-  const loadConfirmation = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const [bookingData, paymentData] = await Promise.all([
-          fetchBookingById(id, signal),
-          fetchBookingPayments(id, signal),
-        ])
-        setBooking(bookingData.booking)
-        setPayments(paymentData.payments || [])
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load booking confirmation.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
-    [id]
-  )
+  const fetcher = useCallback(async (signal) => {
+    const [bookingData, paymentData] = await Promise.all([
+      fetchBookingById(id, signal),
+      fetchBookingPayments(id, signal),
+    ])
+    return { booking: bookingData.booking, payments: paymentData.payments || [] }
+  }, [id])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadConfirmation(controller.signal)
-    return () => controller.abort()
-  }, [loadConfirmation])
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadConfirmation,
+  } = useAsyncResource(fetcher, `confirmation:${id}`, {
+    fallbackError: 'Unable to load booking confirmation.',
+  })
+
+  const booking = data?.booking || null
+  const payments = data?.payments || []
 
   if (loading) return <Loader message="Loading ticket confirmation..." />
-  if (error) return <ErrorMessage message={error} onRetry={() => loadConfirmation()} />
+  if (error) return <ErrorMessage message={error} onRetry={loadConfirmation} />
   if (!booking) return null
 
   const isConfirmedPaid = booking.status === 'confirmed' && booking.paymentStatus === 'paid'

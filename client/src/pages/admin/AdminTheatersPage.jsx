@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import {
   createTheater,
   deleteTheater,
@@ -7,6 +7,7 @@ import {
 } from '../../services/theaterShowService.js'
 import { extractErrorMessage } from '../../services/api.js'
 import { useDebounce } from '../../hooks/useDebounce.js'
+import { useAsyncResource } from '../../hooks/useAsyncResource.js'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
@@ -69,14 +70,10 @@ function createEmptyForm() {
 }
 
 export default function AdminTheatersPage() {
-  const [theaters, setTheaters] = useState([])
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 })
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 300)
   const [page, setPage] = useState(1)
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
 
@@ -89,32 +86,22 @@ export default function AdminTheatersPage() {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
 
-  const loadTheaters = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const data = await fetchTheaters(
-          { search: debouncedSearch || undefined, page, limit: 10 },
-          signal
-        )
-        setTheaters(data.theaters || [])
-        setPagination(data.pagination || { page: 1, totalPages: 1, total: 0 })
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load theaters.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
+  const fetcher = useCallback(
+    (signal) => fetchTheaters({ search: debouncedSearch || undefined, page, limit: 10 }, signal),
     [debouncedSearch, page]
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadTheaters(controller.signal)
-    return () => controller.abort()
-  }, [loadTheaters])
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadTheaters,
+  } = useAsyncResource(fetcher, `admin-theaters:${debouncedSearch}:${page}`, {
+    fallbackError: 'Unable to load theaters.',
+  })
+
+  const theaters = data?.theaters || []
+  const pagination = data?.pagination || { page: 1, totalPages: 1, total: 0 }
 
   const openCreateForm = () => {
     setEditingId(null)

@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { fetchAdminPayments, refundAdminPayment } from '../../services/adminService.js'
 import { extractErrorMessage } from '../../services/api.js'
+import { useAsyncResource } from '../../hooks/useAsyncResource.js'
 import { formatCurrencyPaise, formatDateTimeIST } from '../../utils/formatters.js'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
@@ -9,51 +10,41 @@ import Pagination from '../../components/Pagination.jsx'
 import ConfirmationDialog from '../../components/ConfirmationDialog.jsx'
 
 export default function AdminPaymentsPage() {
-  const [payments, setPayments] = useState([])
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 })
   const [status, setStatus] = useState('')
   const [reconcileFilter, setReconcileFilter] = useState('')
   const [page, setPage] = useState(1)
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
 
   const [refundTarget, setRefundTarget] = useState(null)
   const [refunding, setRefunding] = useState(false)
 
-  const loadPayments = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const data = await fetchAdminPayments(
-          {
-            status: status || undefined,
-            requiresReconciliation: reconcileFilter || undefined,
-            page,
-            limit: 10,
-          },
-          signal
-        )
-        setPayments(data.payments || [])
-        setPagination(data.pagination || { page: 1, totalPages: 1, total: 0 })
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load payments.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
+  const fetcher = useCallback(
+    (signal) =>
+      fetchAdminPayments(
+        {
+          status: status || undefined,
+          requiresReconciliation: reconcileFilter || undefined,
+          page,
+          limit: 10,
+        },
+        signal
+      ),
     [status, reconcileFilter, page]
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadPayments(controller.signal)
-    return () => controller.abort()
-  }, [loadPayments])
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadPayments,
+  } = useAsyncResource(fetcher, `admin-payments:${status}:${reconcileFilter}:${page}`, {
+    fallbackError: 'Unable to load payments.',
+  })
+
+  const payments = data?.payments || []
+  const pagination = data?.pagination || { page: 1, totalPages: 1, total: 0 }
 
   const handleConfirmRefund = async () => {
     if (!refundTarget) return

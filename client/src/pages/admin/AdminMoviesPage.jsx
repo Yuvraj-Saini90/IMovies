@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import posterFallback from '../../assets/poster-fallback.svg'
 import {
   createMovie,
@@ -8,7 +8,9 @@ import {
 } from '../../services/movieService.js'
 import { extractErrorMessage } from '../../services/api.js'
 import { useDebounce } from '../../hooks/useDebounce.js'
+import { useAsyncResource } from '../../hooks/useAsyncResource.js'
 import { formatDateIST, formatDuration } from '../../utils/formatters.js'
+import { resolveMoviePoster } from '../../utils/posters.js'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
 import EmptyState from '../../components/EmptyState.jsx'
@@ -44,14 +46,10 @@ function toDateInput(value) {
 }
 
 export default function AdminMoviesPage() {
-  const [movies, setMovies] = useState([])
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 })
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 300)
   const [page, setPage] = useState(1)
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [actionSuccess, setActionSuccess] = useState('')
 
@@ -64,32 +62,22 @@ export default function AdminMoviesPage() {
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
 
-  const loadMovies = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const data = await fetchMovies(
-          { search: debouncedSearch || undefined, page, limit: 10 },
-          signal
-        )
-        setMovies(data.movies || [])
-        setPagination(data.pagination || { page: 1, totalPages: 1, total: 0 })
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load movies.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
+  const fetcher = useCallback(
+    (signal) => fetchMovies({ search: debouncedSearch || undefined, page, limit: 10 }, signal),
     [debouncedSearch, page]
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadMovies(controller.signal)
-    return () => controller.abort()
-  }, [loadMovies])
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadMovies,
+  } = useAsyncResource(fetcher, `admin-movies:${debouncedSearch}:${page}`, {
+    fallbackError: 'Unable to load movies.',
+  })
+
+  const movies = data?.movies || []
+  const pagination = data?.pagination || { page: 1, totalPages: 1, total: 0 }
 
   const openCreateForm = () => {
     setEditingId(null)
@@ -405,7 +393,7 @@ export default function AdminMoviesPage() {
                 <div className="col-12">
                   <p className="im-muted small mb-1">Poster Preview:</p>
                   <img
-                    src={form.posterUrl}
+                    src={resolveMoviePoster({ title: form.title, posterUrl: form.posterUrl })}
                     alt="Movie poster preview"
                     className="rounded border border-secondary"
                     style={{ width: '90px', height: '130px', objectFit: 'cover' }}
@@ -479,7 +467,7 @@ export default function AdminMoviesPage() {
                     <td>
                       <div className="d-flex align-items-center gap-2">
                         <img
-                          src={movie.posterUrl || posterFallback}
+                          src={resolveMoviePoster(movie)}
                           alt=""
                           style={{ width: '40px', height: '58px', objectFit: 'cover' }}
                           className="rounded flex-shrink-0"

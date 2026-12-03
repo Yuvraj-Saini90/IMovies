@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { useAuth } from '../context/AuthContext.jsx'
+import { useAuth } from '../hooks/useAuth.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import { fetchProfile, updateProfile } from '../services/authService.js'
 import { extractErrorMessage } from '../services/api.js'
 import { formatDateIST } from '../utils/formatters.js'
@@ -11,59 +12,60 @@ export default function ProfilePage() {
   const { user, logout, updateUserState } = useAuth()
   const navigate = useNavigate()
 
-  const [name, setName] = useState(user?.name || '')
-  const [email, setEmail] = useState(user?.email || '')
-  const [phone, setPhone] = useState(user?.phone || '')
-  const [loading, setLoading] = useState(true)
+  const [nameOverride, setNameOverride] = useState(null)
+  const [emailOverride, setEmailOverride] = useState(null)
+  const [phoneOverride, setPhoneOverride] = useState(null)
   const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const [submitError, setSubmitError] = useState('')
   const [success, setSuccess] = useState('')
 
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    fetchProfile(controller.signal)
-      .then((data) => {
-        if (data.user) {
-          setName(data.user.name || '')
-          setEmail(data.user.email || '')
-          setPhone(data.user.phone || '')
-          updateUserState(data.user)
-        }
-      })
-      .catch((err) => {
-        const msg = extractErrorMessage(err, 'Unable to load profile.')
-        if (msg) setError(msg)
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false)
-      })
+  const handleProfileLoaded = useCallback(
+    (data) => {
+      if (data?.user) {
+        updateUserState(data.user)
+      }
+    },
+    [updateUserState]
+  )
 
-    return () => controller.abort()
-  }, [updateUserState])
+  const fetchProfileData = useCallback((signal) => fetchProfile(signal), [])
+  const {
+    data,
+    loading,
+    error: loadError,
+  } = useAsyncResource(fetchProfileData, 'profile', {
+    fallbackError: 'Unable to load profile.',
+    onSuccess: handleProfileLoaded,
+  })
+
+  const loadedUser = data?.user || user
+  const name = nameOverride ?? loadedUser?.name ?? ''
+  const email = emailOverride ?? loadedUser?.email ?? ''
+  const phone = phoneOverride ?? loadedUser?.phone ?? ''
+  const error = submitError || loadError
 
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (saving) return
 
-    setError('')
+    setSubmitError('')
     setSuccess('')
     setSaving(true)
     try {
-      const data = await updateProfile({
+      const updated = await updateProfile({
         name: name.trim(),
         email: email.trim().toLowerCase(),
         phone: phone.trim(),
       })
-      if (data.user) {
-        updateUserState(data.user)
-        setName(data.user.name)
-        setEmail(data.user.email)
-        setPhone(data.user.phone)
+      if (updated.user) {
+        updateUserState(updated.user)
+        setNameOverride(updated.user.name)
+        setEmailOverride(updated.user.email)
+        setPhoneOverride(updated.user.phone)
       }
       setSuccess('Profile updated successfully.')
     } catch (err) {
-      setError(extractErrorMessage(err, 'Unable to update profile.'))
+      setSubmitError(extractErrorMessage(err, 'Unable to update profile.'))
     } finally {
       setSaving(false)
     }

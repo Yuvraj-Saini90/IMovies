@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { fetchAdminBookings } from '../../services/adminService.js'
-import { extractErrorMessage } from '../../services/api.js'
 import { useDebounce } from '../../hooks/useDebounce.js'
+import { useAsyncResource } from '../../hooks/useAsyncResource.js'
 import { formatCurrencyPaise, formatDateTimeIST } from '../../utils/formatters.js'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
@@ -9,47 +9,36 @@ import EmptyState from '../../components/EmptyState.jsx'
 import Pagination from '../../components/Pagination.jsx'
 
 export default function AdminBookingsPage() {
-  const [bookings, setBookings] = useState([])
-  const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 })
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebounce(search, 300)
   const [status, setStatus] = useState('')
   const [page, setPage] = useState(1)
 
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  const loadBookings = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const data = await fetchAdminBookings(
-          {
-            search: debouncedSearch || undefined,
-            status: status || undefined,
-            page,
-            limit: 10,
-          },
-          signal
-        )
-        setBookings(data.bookings || [])
-        setPagination(data.pagination || { page: 1, totalPages: 1, total: 0 })
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load bookings.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
+  const fetcher = useCallback(
+    (signal) =>
+      fetchAdminBookings(
+        {
+          search: debouncedSearch || undefined,
+          status: status || undefined,
+          page,
+          limit: 10,
+        },
+        signal
+      ),
     [debouncedSearch, status, page]
   )
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadBookings(controller.signal)
-    return () => controller.abort()
-  }, [loadBookings])
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadBookings,
+  } = useAsyncResource(fetcher, `admin-bookings:${debouncedSearch}:${status}:${page}`, {
+    fallbackError: 'Unable to load bookings.',
+  })
+
+  const bookings = data?.bookings || []
+  const pagination = data?.pagination || { page: 1, totalPages: 1, total: 0 }
 
   return (
     <div>

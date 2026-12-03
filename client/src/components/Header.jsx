@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Link, NavLink, useNavigate } from 'react-router-dom'
 import { FaBars, FaFilm, FaTimes } from 'react-icons/fa'
-import { useAuth } from '../context/AuthContext.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 
 export default function Header() {
   const { user, isAuthenticated, isAdmin, logout } = useAuth()

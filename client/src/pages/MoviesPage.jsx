@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { fetchMovies } from '../services/movieService.js'
 import { addFavorite, fetchFavorites, removeFavorite } from '../services/socialService.js'
-import { extractErrorMessage } from '../services/api.js'
-import { useAuth } from '../context/AuthContext.jsx'
+import { useAuth } from '../hooks/useAuth.js'
 import { useDebounce } from '../hooks/useDebounce.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import MovieCard from '../components/MovieCard.jsx'
 import Loader from '../components/Loader.jsx'
 import ErrorMessage from '../components/ErrorMessage.jsx'
@@ -29,18 +29,11 @@ export default function MoviesPage() {
   const debouncedSearch = useDebounce(search, 350)
   const debouncedLocation = useDebounce(location, 350)
 
-  const [movies, setMovies] = useState([])
-  const [pagination, setPagination] = useState({ total: 0, page: 1, totalPages: 1 })
-  const [favoriteIds, setFavoriteIds] = useState(new Set())
   const [favoriteBusyId, setFavoriteBusyId] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
 
-  const loadMovies = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      const params = {
+  const requestKey = useMemo(
+    () =>
+      JSON.stringify({
         search: debouncedSearch.trim(),
         genre: genre.trim(),
         language: language.trim(),
@@ -51,22 +44,52 @@ export default function MoviesPage() {
         sortBy,
         order,
         page,
-        limit: 12,
-      }
-
-      try {
-        const data = await fetchMovies(params, signal)
-        setMovies(data.movies || [])
-        setPagination(data.pagination || { total: 0, page: 1, totalPages: 1 })
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load movies.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
+      }),
     [debouncedSearch, genre, language, debouncedLocation, releaseFrom, releaseTo, minRating, sortBy, order, page]
   )
+
+  const moviesFetcher = useCallback(
+    (signal) =>
+      fetchMovies(
+        {
+          search: debouncedSearch.trim(),
+          genre: genre.trim(),
+          language: language.trim(),
+          location: debouncedLocation.trim(),
+          releaseFrom,
+          releaseTo,
+          minRating,
+          sortBy,
+          order,
+          page,
+          limit: 12,
+        },
+        signal
+      ),
+    [debouncedSearch, genre, language, debouncedLocation, releaseFrom, releaseTo, minRating, sortBy, order, page]
+  )
+
+  const {
+    data: moviesData,
+    loading,
+    error,
+    refetch: loadMovies,
+  } = useAsyncResource(moviesFetcher, `movies:${requestKey}`, {
+    fallbackError: 'Unable to load movies.',
+  })
+
+  const movies = moviesData?.movies || []
+  const pagination = moviesData?.pagination || { total: 0, page: 1, totalPages: 1 }
+
+  const favFetcher = useCallback((signal) => fetchFavorites(signal), [])
+  const { data: favData, setData: setFavData } = useAsyncResource(favFetcher, 'movies-favorites', {
+    enabled: isAuthenticated,
+  })
+
+  const favoriteIds = useMemo(() => {
+    if (!isAuthenticated) return new Set()
+    return new Set((favData?.favorites || []).map((f) => String(f.movieId?._id || f.movieId)))
+  }, [isAuthenticated, favData])
 
   useEffect(() => {
     const nextParams = {}
@@ -95,39 +118,23 @@ export default function MoviesPage() {
     setSearchParams,
   ])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadMovies(controller.signal)
-    return () => controller.abort()
-  }, [loadMovies])
-
-  useEffect(() => {
-    if (!isAuthenticated) {
-      setFavoriteIds(new Set())
-      return
-    }
-    const controller = new AbortController()
-    fetchFavorites(controller.signal)
-      .then((data) => {
-        setFavoriteIds(new Set((data.favorites || []).map((f) => String(f.movieId?._id || f.movieId))))
-      })
-      .catch(() => {})
-    return () => controller.abort()
-  }, [isAuthenticated])
-
   const handleToggleFavorite = async (movieId) => {
     setFavoriteBusyId(movieId)
     try {
       if (favoriteIds.has(movieId)) {
         await removeFavorite(movieId)
-        setFavoriteIds((prev) => {
-          const next = new Set(prev)
-          next.delete(movieId)
-          return next
-        })
+        setFavData((prev) => ({
+          ...prev,
+          favorites: (prev?.favorites || []).filter(
+            (fav) => String(fav.movieId?._id || fav.movieId) !== String(movieId)
+          ),
+        }))
       } else {
         await addFavorite(movieId)
-        setFavoriteIds((prev) => new Set(prev).add(movieId))
+        setFavData((prev) => ({
+          ...prev,
+          favorites: [...(prev?.favorites || []), { movieId }],
+        }))
       }
     } catch {
       // Ignore transient toggle errors here

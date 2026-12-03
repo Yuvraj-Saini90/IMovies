@@ -10,6 +10,7 @@ import {
 } from '../services/bookingPaymentService.js'
 import { loadRazorpayCheckoutScript } from '../services/razorpay.js'
 import { extractErrorMessage } from '../services/api.js'
+import { useAsyncResource } from '../hooks/useAsyncResource.js'
 import {
   formatCurrencyPaise,
   formatDateIST,
@@ -31,10 +32,6 @@ export default function CheckoutPage() {
   const { bookingId } = useParams()
   const navigate = useNavigate()
 
-  const [booking, setBooking] = useState(null)
-  const [payments, setPayments] = useState([])
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
   const [actionError, setActionError] = useState('')
   const [gatewayUnavailableMsg, setGatewayUnavailableMsg] = useState('')
   const [paying, setPaying] = useState(false)
@@ -42,32 +39,25 @@ export default function CheckoutPage() {
   const [confirmCancelOpen, setConfirmCancelOpen] = useState(false)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
-  const loadCheckoutData = useCallback(
-    async (signal) => {
-      setLoading(true)
-      setError('')
-      try {
-        const [bookingData, paymentsData] = await Promise.all([
-          fetchBookingById(bookingId, signal),
-          fetchBookingPayments(bookingId, signal),
-        ])
-        setBooking(bookingData.booking)
-        setPayments(paymentsData.payments || [])
-      } catch (err) {
-        const msg = extractErrorMessage(err, 'Unable to load booking checkout details.')
-        if (msg) setError(msg)
-      } finally {
-        if (!signal?.aborted) setLoading(false)
-      }
-    },
-    [bookingId]
-  )
+  const fetcher = useCallback(async (signal) => {
+    const [bookingData, paymentsData] = await Promise.all([
+      fetchBookingById(bookingId, signal),
+      fetchBookingPayments(bookingId, signal),
+    ])
+    return { booking: bookingData.booking, payments: paymentsData.payments || [] }
+  }, [bookingId])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    loadCheckoutData(controller.signal)
-    return () => controller.abort()
-  }, [loadCheckoutData])
+  const {
+    data,
+    loading,
+    error,
+    refetch: loadCheckoutData,
+  } = useAsyncResource(fetcher, `checkout:${bookingId}`, {
+    fallbackError: 'Unable to load booking checkout details.',
+  })
+
+  const booking = data?.booking || null
+  const payments = data?.payments || []
 
   const lockExpiryMs = useMemo(() => {
     if (!booking?.seatIds?.length) return null
@@ -129,7 +119,7 @@ export default function CheckoutPage() {
             setActionError(
               extractErrorMessage(verifyErr, 'Payment verification failed. Please check booking status.')
             )
-            await loadCheckoutData().catch(() => {})
+            loadCheckoutData()
           } finally {
             setPaying(false)
           }
@@ -140,7 +130,7 @@ export default function CheckoutPage() {
               razorpay_order_id: orderData.orderId,
               reason: 'Checkout dismissed before completion',
             }).catch(() => {})
-            await loadCheckoutData().catch(() => {})
+            loadCheckoutData()
             setPaying(false)
           },
         },
@@ -153,7 +143,7 @@ export default function CheckoutPage() {
           reason: failEvt?.error?.description || 'Payment failed at gateway',
         }).catch(() => {})
         setActionError(failEvt?.error?.description || 'Payment failed. You may retry while the lock is active.')
-        await loadCheckoutData().catch(() => {})
+        loadCheckoutData()
         setPaying(false)
       })
       razorpayInstance.open()
@@ -165,7 +155,7 @@ export default function CheckoutPage() {
         )
       } else {
         setActionError(extractErrorMessage(err, 'Unable to initiate payment.'))
-        await loadCheckoutData().catch(() => {})
+        loadCheckoutData()
       }
       setPaying(false)
     }

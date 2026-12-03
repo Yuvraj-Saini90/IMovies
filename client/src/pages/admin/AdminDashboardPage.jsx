@@ -1,35 +1,21 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchAdminStats } from '../../services/adminService.js'
-import { extractErrorMessage } from '../../services/api.js'
+import { useAsyncResource } from '../../hooks/useAsyncResource.js'
 import { formatCurrencyPaise } from '../../utils/formatters.js'
 import Loader from '../../components/Loader.jsx'
 import ErrorMessage from '../../components/ErrorMessage.jsx'
 
 export default function AdminDashboardPage() {
-  const [stats, setStats] = useState(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState('')
-
-  const loadStats = useCallback(async (signal) => {
-    setLoading(true)
-    setError('')
-    try {
-      const data = await fetchAdminStats(signal)
-      setStats(data)
-    } catch (err) {
-      const msg = extractErrorMessage(err, 'Unable to load platform statistics.')
-      if (msg) setError(msg)
-    } finally {
-      if (!signal?.aborted) setLoading(false)
-    }
-  }, [])
-
-  useEffect(() => {
-    const controller = new AbortController()
-    loadStats(controller.signal)
-    return () => controller.abort()
-  }, [loadStats])
+  const fetcher = useCallback((signal) => fetchAdminStats(signal), [])
+  const {
+    data: stats,
+    loading,
+    error,
+    refetch: loadStats,
+  } = useAsyncResource(fetcher, 'admin-stats', {
+    fallbackError: 'Unable to load platform statistics.',
+  })
 
   const counts = stats?.counts || {}
   const bookings = counts.bookings || {}

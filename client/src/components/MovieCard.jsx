@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { FaClock, FaHeart, FaRegHeart, FaStar } from 'react-icons/fa'
 import posterFallback from '../assets/poster-fallback.svg'
 import { formatDuration, getReleaseStatus } from '../utils/formatters.js'
+import { resolveMoviePoster } from '../utils/posters.js'
 
 export default function MovieCard({
   movie,
@@ -10,7 +11,9 @@ export default function MovieCard({
   favoriteBusy = false,
   onToggleFavorite,
 }) {
-  const [imgSrc, setImgSrc] = useState(movie.posterUrl || posterFallback)
+  const [failedUrl, setFailedUrl] = useState('')
+  const resolvedPoster = resolveMoviePoster(movie)
+  const imgSrc = failedUrl === resolvedPoster ? posterFallback : resolvedPoster
   const releaseStatus = getReleaseStatus(movie.releaseDate)
 
   return (
@@ -24,7 +27,7 @@ export default function MovieCard({
             loading="lazy"
             onError={() => {
               if (imgSrc !== posterFallback) {
-                setImgSrc(posterFallback)
+                setFailedUrl(resolvedPoster)
               }
             }}
           />

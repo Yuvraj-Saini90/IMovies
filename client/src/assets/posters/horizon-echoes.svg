@@ -1,0 +1,89 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 600" role="img" aria-labelledby="horizon-title">
+  <title id="horizon-title">Horizon Echoes Poster</title>
+  <defs>
+    <linearGradient id="hx-sky" x1="0" y1="0" x2="0.2" y2="1">
+      <stop offset="0%" stop-color="#050814" />
+      <stop offset="55%" stop-color="#0c1d3d" />
+      <stop offset="100%" stop-color="#0a0e1a" />
+    </linearGradient>
+    <radialGradient id="hx-glow" cx="50%" cy="54%" r="55%">
+      <stop offset="0%" stop-color="#22d3ee" stop-opacity="0.45" />
+      <stop offset="45%" stop-color="#0284c7" stop-opacity="0.18" />
+      <stop offset="100%" stop-color="#050814" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="hx-planet" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0f294a" />
+      <stop offset="100%" stop-color="#060b16" />
+    </linearGradient>
+    <linearGradient id="hx-rim" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0891b2" stop-opacity="0.2" />
+      <stop offset="50%" stop-color="#67e8f9" stop-opacity="0.95" />
+      <stop offset="100%" stop-color="#0891b2" stop-opacity="0.2" />
+    </linearGradient>
+  </defs>
+
+  <rect width="400" height="600" fill="url(#hx-sky)" />
+  <rect width="400" height="600" fill="url(#hx-glow)" />
+
+  <!-- Starfield -->
+  <g fill="#e0f2fe" opacity="0.75">
+    <circle cx="48" cy="64" r="1.4" />
+    <circle cx="118" cy="42" r="1" />
+    <circle cx="182" cy="88" r="1.5" />
+    <circle cx="244" cy="54" r="1" />
+    <circle cx="312" cy="76" r="1.6" />
+    <circle cx="358" cy="118" r="1.1" />
+    <circle cx="72" cy="146" r="1.2" />
+    <circle cx="152" cy="132" r="0.9" />
+    <circle cx="288" cy="142" r="1.3" />
+    <circle cx="340" cy="196" r="1" />
+    <circle cx="34" cy="215" r="1.4" />
+    <circle cx="98" cy="238" r="1" />
+    <circle cx="366" cy="264" r="1.2" />
+  </g>
+
+  <!-- Concentric Deep-Space Signal Rings -->
+  <g fill="none" stroke="#38bdf8">
+    <circle cx="200" cy="228" r="38" stroke-opacity="0.55" stroke-width="1.4" />
+    <circle cx="200" cy="228" r="68" stroke-opacity="0.4" stroke-width="1.2" stroke-dasharray="6 5" />
+    <circle cx="200" cy="228" r="102" stroke-opacity="0.26" stroke-width="1.1" />
+    <circle cx="200" cy="228" r="138" stroke-opacity="0.16" stroke-width="1" stroke-dasharray="10 7" />
+  </g>
+
+  <!-- Orbital Relay Station Silhouette -->
+  <g transform="translate(200,228)">
+    <line x1="-54" y1="0" x2="54" y2="0" stroke="#7dd3fc" stroke-width="2" />
+    <rect x="-48" y="-12" width="22" height="24" rx="2" fill="#0ea5e9" fill-opacity="0.35" stroke="#7dd3fc" stroke-width="1.2" />
+    <rect x="26" y="-12" width="22" height="24" rx="2" fill="#0ea5e9" fill-opacity="0.35" stroke="#7dd3fc" stroke-width="1.2" />
+    <circle cx="0" cy="0" r="10" fill="#082f49" stroke="#bae6fd" stroke-width="2" />
+    <circle cx="0" cy="0" r="3.5" fill="#67e8f9" />
+    <line x1="0" y1="-10" x2="0" y2="-26" stroke="#bae6fd" stroke-width="1.6" />
+    <circle cx="0" cy="-27" r="2.5" fill="#f87171" />
+  </g>
+
+  <!-- Illuminated Planetary Horizon -->
+  <circle cx="200" cy="560" r="245" fill="url(#hx-planet)" />
+  <path d="M -25 462 Q 200 280 425 462" fill="none" stroke="url(#hx-rim)" stroke-width="4" />
+
+  <!-- Soundwave / Telemetry Bars -->
+  <g fill="#38bdf8" opacity="0.55">
+    <rect x="130" y="346" width="3" height="12" rx="1.5" />
+    <rect x="142" y="340" width="3" height="24" rx="1.5" />
+    <rect x="154" y="344" width="3" height="16" rx="1.5" />
+    <rect x="166" y="334" width="3" height="36" rx="1.5" />
+    <rect x="178" y="341" width="3" height="22" rx="1.5" />
+    <rect x="190" y="328" width="3" height="48" rx="1.5" />
+    <rect x="202" y="336" width="3" height="32" rx="1.5" />
+    <rect x="214" y="332" width="3" height="40" rx="1.5" />
+    <rect x="226" y="343" width="3" height="18" rx="1.5" />
+    <rect x="238" y="339" width="3" height="26" rx="1.5" />
+    <rect x="250" y="345" width="3" height="14" rx="1.5" />
+    <rect x="262" y="347" width="3" height="10" rx="1.5" />
+  </g>
+
+  <!-- Typography -->
+  <text x="200" y="476" text-anchor="middle" fill="#7dd3fc" font-family="system-ui,Segoe UI,sans-serif" font-size="11" font-weight="600" letter-spacing="4">BEYOND SILENCE</text>
+  <text x="200" y="518" text-anchor="middle" fill="#f8fafc" font-family="system-ui,Segoe UI,sans-serif" font-size="34" font-weight="800" letter-spacing="3">HORIZON</text>
+  <text x="200" y="550" text-anchor="middle" fill="#38bdf8" font-family="system-ui,Segoe UI,sans-serif" font-size="28" font-weight="700" letter-spacing="5">ECHOES</text>
+  <text x="200" y="578" text-anchor="middle" fill="#94a3b8" font-family="system-ui,Segoe UI,sans-serif" font-size="10" letter-spacing="2">DIRECTED BY NIKHIL VERMA</text>
+</svg>

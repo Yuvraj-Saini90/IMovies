@@ -312,10 +312,11 @@ All `/api/admin/*` routes require JWT authentication and `role === "admin"`.
 
 | Method | Path | Auth | Role | Purpose |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/admin/users` | Yes | `admin` | Paginated user list (excluding `passwordHash`) |
-| `GET` | `/api/admin/bookings` | Yes | `admin` | Paginated bookings list (`status`, `showId`, `userId` filters) |
+| `GET` | `/api/admin/users` | Yes | `admin` | Paginated user list (`search` by name/email, excluding `passwordHash`) |
+| `GET` | `/api/admin/bookings` | Yes | `admin` | Paginated bookings list (`status`, `search`, `showId`, `userId` filters) |
 | `GET` | `/api/admin/payments` | Yes | `admin` | Paginated payment transaction logs (`status`, `requiresReconciliation`) |
 | `GET` | `/api/admin/stats` | Yes | `admin` | Entity counts, booking status breakdown, and paise revenue summary |
+| `GET` | `/api/admin/reviews` | Yes | `admin` | Paginated reviews list for moderation (`movieId`, `rating` filters) |
 | `DELETE` | `/api/admin/reviews/:id` | Yes | `admin` | Moderate and remove an inappropriate review |
 
 - **Responses:** `200 OK`, `400 Bad Request`, `401 Unauthorized`, `403 Forbidden`, `404 Not Found`

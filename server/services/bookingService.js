@@ -7,6 +7,7 @@ import Payment from '../models/paymentModel.js'
 import { getSeatLockMinutes, releaseExpiredLocks } from './seatService.js'
 import { emitShowSeatsUpdated } from '../config/socket.js'
 import { assertValidObjectId, createHttpError } from '../middleware/validate.js'
+import { sendBookingCancellationEmail } from './emailService.js'
 
 function generateBookingReference() {
   const datePart = new Date().toISOString().slice(0, 10).replace(/-/g, '')
@@ -228,6 +229,7 @@ export async function cancelUserBooking({ bookingId, requestingUser }) {
 
   const session = await mongoose.startSession()
   let showId = null
+  let cancelledConfirmedBooking = false
 
   try {
     await session.withTransaction(async () => {
@@ -259,6 +261,7 @@ export async function cancelUserBooking({ bookingId, requestingUser }) {
 
       showId = booking.showId
       const previousStatus = booking.status
+      cancelledConfirmedBooking = previousStatus === 'confirmed'
       booking.status = 'cancelled'
       await booking.save({ session })
 
@@ -301,5 +304,11 @@ export async function cancelUserBooking({ bookingId, requestingUser }) {
     emitShowSeatsUpdated(showId, showSeats)
   }
 
-  return populateBookingById(bookingId)
+  const booking = await populateBookingById(bookingId)
+  await sendBookingCancellationEmail({
+    bookingId,
+    refundPending: cancelledConfirmedBooking,
+  })
+
+  return booking
 }

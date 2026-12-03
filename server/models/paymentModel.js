@@ -39,6 +39,18 @@ const paymentSchema = new mongoose.Schema(
       default: null,
       trim: true,
     },
+    mode: {
+      type: String,
+      enum: {
+        values: ['razorpay', 'demo'],
+        message: 'Invalid payment mode',
+      },
+      default: 'razorpay',
+    },
+    isSimulated: {
+      type: Boolean,
+      default: false,
+    },
     status: {
       type: String,
       enum: {

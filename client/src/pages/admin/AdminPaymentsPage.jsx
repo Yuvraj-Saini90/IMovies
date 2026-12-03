@@ -154,6 +154,9 @@ export default function AdminPaymentsPage() {
                     <td className="small">
                       <div>Order: {payment.gatewayOrderId}</div>
                       <div className="im-muted">Payment: {payment.gatewayPaymentId || '—'}</div>
+                      {(payment.isSimulated || payment.mode === 'demo') && (
+                        <span className="badge bg-info text-dark mt-1 me-1">Demo / Simulated</span>
+                      )}
                       {payment.requiresReconciliation && (
                         <span className="badge bg-warning text-dark mt-1">Reconciliation Needed</span>
                       )}

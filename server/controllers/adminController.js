@@ -158,7 +158,10 @@ export async function getAdminStats(req, res, next) {
         },
         {
           $group: {
-            _id: '$status',
+            _id: {
+              status: '$status',
+              isSimulated: { $ifNull: ['$isSimulated', false] },
+            },
             totalPaise: { $sum: '$amount' },
             count: { $sum: 1 },
           },
@@ -179,10 +182,31 @@ export async function getAdminStats(req, res, next) {
     }
     const totalBookings = Object.values(bookingsByStatus).reduce((sum, n) => sum + n, 0)
 
-    const paymentMap = new Map(paymentBreakdown.map((row) => [row._id, row]))
-    const successStats = paymentMap.get('success') || { totalPaise: 0, count: 0 }
-    const refundPendingStats = paymentMap.get('refund_pending') || { totalPaise: 0, count: 0 }
-    const refundedStats = paymentMap.get('refunded') || { totalPaise: 0, count: 0 }
+    const statusTotals = {
+      success: { totalPaise: 0, count: 0 },
+      refund_pending: { totalPaise: 0, count: 0 },
+      refunded: { totalPaise: 0, count: 0 },
+    }
+    let demoCapturedPaise = 0
+    let razorpayCapturedPaise = 0
+
+    for (const row of paymentBreakdown) {
+      const status = row._id?.status
+      const isSimulated = Boolean(row._id?.isSimulated)
+      if (status in statusTotals) {
+        statusTotals[status].totalPaise += row.totalPaise
+        statusTotals[status].count += row.count
+      }
+      if (isSimulated) {
+        demoCapturedPaise += row.totalPaise
+      } else {
+        razorpayCapturedPaise += row.totalPaise
+      }
+    }
+
+    const successStats = statusTotals.success
+    const refundPendingStats = statusTotals.refund_pending
+    const refundedStats = statusTotals.refunded
 
     const grossCapturedPaise =
       successStats.totalPaise + refundPendingStats.totalPaise + refundedStats.totalPaise
@@ -208,6 +232,9 @@ export async function getAdminStats(req, res, next) {
         netRevenuePaise,
         settledPaymentCount: successStats.count,
         refundedPaymentCount: refundedStats.count,
+        demoCapturedPaise,
+        razorpayCapturedPaise,
+        hasSimulatedRevenue: demoCapturedPaise > 0,
       },
     })
   } catch (error) {

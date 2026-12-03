@@ -2,9 +2,11 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import {
   cancelBooking,
+  completeDemoPayment,
   createPaymentOrder,
   fetchBookingById,
   fetchBookingPayments,
+  fetchPaymentConfig,
   recordPaymentFailure,
   verifyPayment,
 } from '../services/bookingPaymentService.js'
@@ -33,6 +35,7 @@ export default function CheckoutPage() {
   const navigate = useNavigate()
 
   const [actionError, setActionError] = useState('')
+  const [demoFeedback, setDemoFeedback] = useState('')
   const [gatewayUnavailableMsg, setGatewayUnavailableMsg] = useState('')
   const [paying, setPaying] = useState(false)
   const [cancelling, setCancelling] = useState(false)
@@ -40,11 +43,16 @@ export default function CheckoutPage() {
   const [nowMs, setNowMs] = useState(() => Date.now())
 
   const fetcher = useCallback(async (signal) => {
-    const [bookingData, paymentsData] = await Promise.all([
+    const [bookingData, paymentsData, configData] = await Promise.all([
       fetchBookingById(bookingId, signal),
       fetchBookingPayments(bookingId, signal),
+      fetchPaymentConfig(signal).catch(() => null),
     ])
-    return { booking: bookingData.booking, payments: paymentsData.payments || [] }
+    return {
+      booking: bookingData.booking,
+      payments: paymentsData.payments || [],
+      paymentConfig: configData,
+    }
   }, [bookingId])
 
   const {
@@ -58,6 +66,8 @@ export default function CheckoutPage() {
 
   const booking = data?.booking || null
   const payments = data?.payments || []
+  const paymentConfig = data?.paymentConfig || null
+  const isDemoMode = Boolean(paymentConfig?.isDemoEnabled)
 
   const lockExpiryMs = useMemo(() => {
     if (!booking?.seatIds?.length) return null
@@ -80,15 +90,63 @@ export default function CheckoutPage() {
     booking?.status === 'expired' ||
     (booking?.status === 'pending' && lockExpiryMs !== null && remainingMs <= 0)
 
-  const handlePayNow = async () => {
+  const handleDemoOutcome = async (outcome) => {
     if (paying || !booking || booking.status !== 'pending' || isReservationExpired) return
 
     setActionError('')
+    setDemoFeedback('')
     setGatewayUnavailableMsg('')
     setPaying(true)
 
     try {
       const orderData = await createPaymentOrder(booking._id)
+      const res = await completeDemoPayment({
+        bookingId: booking._id,
+        orderId: orderData.orderId,
+        outcome,
+      })
+
+      if (outcome === 'success') {
+        navigate(`/bookings/${booking._id}/confirmation`, {
+          replace: true,
+          state: { notification: res.notification || null },
+        })
+        return
+      }
+
+      setDemoFeedback(res.message || `Demo payment ${outcome}. Your seats remain held until expiry.`)
+      loadCheckoutData()
+    } catch (err) {
+      if (err?.response?.status === 503) {
+        setGatewayUnavailableMsg(
+          err.response.data?.message || 'Demo payment mode is unavailable on this server.'
+        )
+      } else {
+        setActionError(extractErrorMessage(err, 'Unable to process demo payment.'))
+        loadCheckoutData()
+      }
+    } finally {
+      setPaying(false)
+    }
+  }
+
+  const handlePayNow = async () => {
+    if (paying || !booking || booking.status !== 'pending' || isReservationExpired) return
+
+    setActionError('')
+    setDemoFeedback('')
+    setGatewayUnavailableMsg('')
+    setPaying(true)
+
+    try {
+      const orderData = await createPaymentOrder(booking._id)
+
+      if (orderData.mode === 'demo' || orderData.isSimulated) {
+        setPaying(false)
+        setDemoFeedback('Demo order created. Choose a simulated payment outcome below.')
+        loadCheckoutData()
+        return
+      }
 
       if (!orderData.keyId) {
         setGatewayUnavailableMsg(
@@ -222,6 +280,18 @@ export default function CheckoutPage() {
             <div className="alert alert-secondary">This reservation has been cancelled.</div>
           )}
 
+          {isDemoMode && booking.status === 'pending' && !isReservationExpired && (
+            <div className="alert alert-info" role="status">
+              <strong>Demo Payment - No real money involved.</strong> Choose a simulated checkout outcome below. Card numbers, CVV, UPI PINs, and bank details are never collected.
+            </div>
+          )}
+
+          {demoFeedback && (
+            <div className="alert alert-warning" role="status">
+              {demoFeedback}
+            </div>
+          )}
+
           {gatewayUnavailableMsg && (
             <div className="alert alert-warning" role="status">
               <strong>Payment Gateway Unavailable:</strong> {gatewayUnavailableMsg} Your pending
@@ -275,9 +345,14 @@ export default function CheckoutPage() {
             <div className="mb-4">
               <h3 className="h6 mb-2">Payment Attempts</h3>
               <div className="d-flex flex-column gap-2 small">
-                {payments.map((p) => (
-                  <div key={p._id} className="p-2 rounded border border-secondary d-flex justify-content-between">
-                    <span>Order: {p.gatewayOrderId}</span>
+                  {payments.map((p) => (
+                  <div key={p._id} className="p-2 rounded border border-secondary d-flex justify-content-between align-items-center gap-2">
+                    <span>
+                      Order: {p.gatewayOrderId}
+                      {(p.isSimulated || p.mode === 'demo') && (
+                        <span className="badge bg-info text-dark ms-2">DEMO</span>
+                      )}
+                    </span>
                     <span className="text-uppercase fw-semibold">{p.status}</span>
                   </div>
                 ))}
@@ -296,14 +371,45 @@ export default function CheckoutPage() {
                 >
                   Cancel Reservation
                 </button>
-                <button
-                  type="button"
-                  className="btn im-btn-primary px-4"
-                  disabled={paying || isReservationExpired}
-                  onClick={handlePayNow}
-                >
-                  {paying ? 'Processing Payment...' : `Pay ${formatCurrencyPaise(booking.totalAmount)}`}
-                </button>
+                {isDemoMode ? (
+                  <div className="d-flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      className="btn btn-outline-warning"
+                      disabled={paying || isReservationExpired}
+                      onClick={() => handleDemoOutcome('failed')}
+                    >
+                      Simulate Failure
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-outline-light"
+                      disabled={paying || isReservationExpired}
+                      onClick={() => handleDemoOutcome('cancelled')}
+                    >
+                      Cancel Demo Payment
+                    </button>
+                    <button
+                      type="button"
+                      className="btn im-btn-primary px-4"
+                      disabled={paying || isReservationExpired}
+                      onClick={() => handleDemoOutcome('success')}
+                    >
+                      {paying
+                        ? 'Processing Demo Payment...'
+                        : `Complete Demo Payment (${formatCurrencyPaise(booking.totalAmount)})`}
+                    </button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn im-btn-primary px-4"
+                    disabled={paying || isReservationExpired}
+                    onClick={handlePayNow}
+                  >
+                    {paying ? 'Processing Payment...' : `Pay ${formatCurrencyPaise(booking.totalAmount)}`}
+                  </button>
+                )}
               </>
             )}
           </div>

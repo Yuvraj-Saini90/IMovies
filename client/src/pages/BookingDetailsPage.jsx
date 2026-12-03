@@ -109,8 +109,13 @@ export default function BookingDetailsPage() {
               <div className="d-flex flex-column gap-2">
                 {payments.map((p) => (
                   <div key={p._id} className="p-2 rounded border border-secondary small">
-                    <div className="d-flex justify-content-between">
-                      <span>Order: {p.gatewayOrderId}</span>
+                    <div className="d-flex justify-content-between align-items-center gap-2">
+                      <span>
+                        Order: {p.gatewayOrderId}
+                        {(p.isSimulated || p.mode === 'demo') && (
+                          <span className="badge bg-info text-dark ms-2">DEMO</span>
+                        )}
+                      </span>
                       <strong className="text-uppercase">{p.status}</strong>
                     </div>
                     <div className="im-muted">

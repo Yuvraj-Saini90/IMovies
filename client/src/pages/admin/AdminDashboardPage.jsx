@@ -97,6 +97,9 @@ export default function AdminDashboardPage() {
             <div className="d-flex align-items-center justify-content-between mb-3">
               <h2 id="admin-revenue-summary" className="h5 mb-0">
                 Revenue &amp; Settlements ({revenue.currency || 'INR'})
+                {revenue.hasSimulatedRevenue && (
+                  <span className="badge bg-info text-dark ms-2 small">Includes Demo / Simulated</span>
+                )}
               </h2>
               <Link to="/admin/payments" className="small text-decoration-none text-danger fw-semibold">
                 View payment logs
@@ -143,6 +146,19 @@ export default function AdminDashboardPage() {
                   <p className="im-muted small mb-0">
                     Refunded transactions: {revenue.refundedPaymentCount ?? 0}
                   </p>
+                </div>
+              </div>
+              <div className="col-12">
+                <div className="im-card p-3">
+                  <p className="im-muted small mb-1">Gateway vs. Simulated Breakdown</p>
+                  <div className="d-flex flex-wrap gap-4 small">
+                    <span>
+                      Razorpay Settled/Refunded Flow: <strong>{formatCurrencyPaise(revenue.razorpayCapturedPaise ?? 0)}</strong>
+                    </span>
+                    <span>
+                      Demo Simulated (No Real Money): <strong>{formatCurrencyPaise(revenue.demoCapturedPaise ?? 0)}</strong>
+                    </span>
+                  </div>
                 </div>
               </div>
             </div>

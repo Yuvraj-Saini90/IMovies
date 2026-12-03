@@ -66,6 +66,11 @@ const bookingSchema = new mongoose.Schema(
       },
       default: 'pending',
     },
+    notifications: {
+      confirmationSentAt: { type: Date, default: null },
+      cancellationSentAt: { type: Date, default: null },
+      refundSentAt: { type: Date, default: null },
+    },
   },
   {
     timestamps: true,

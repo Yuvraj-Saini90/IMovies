@@ -1,5 +1,5 @@
 import { useCallback } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useLocation, useParams } from 'react-router-dom'
 import { FaCheckCircle, FaPrint } from 'react-icons/fa'
 import { fetchBookingById, fetchBookingPayments } from '../services/bookingPaymentService.js'
 import { useAsyncResource } from '../hooks/useAsyncResource.js'
@@ -14,6 +14,8 @@ import ErrorMessage from '../components/ErrorMessage.jsx'
 
 export default function BookingConfirmationPage() {
   const { id } = useParams()
+  const location = useLocation()
+  const notification = location.state?.notification || null
 
   const fetcher = useCallback(async (signal) => {
     const [bookingData, paymentData] = await Promise.all([
@@ -73,8 +75,19 @@ export default function BookingConfirmationPage() {
           <div className="text-center mb-4">
             <FaCheckCircle size={40} className="text-success mb-2" aria-hidden="true" />
             <h1 className="h3 mb-1">Booking Confirmed</h1>
-            <p className="im-muted small mb-0">Booking Reference: {booking.bookingReference}</p>
+            <p className="im-muted small mb-2">Booking Reference: {booking.bookingReference}</p>
+            {(successPayment?.isSimulated || successPayment?.mode === 'demo') && (
+              <span className="badge bg-info text-dark">
+                Demo Ticket — Simulated Payment (No real money involved)
+              </span>
+            )}
           </div>
+
+          {notification?.accepted && (
+            <div className="alert alert-success small py-2 mb-3">
+              Confirmation email notification was accepted for delivery.
+            </div>
+          )}
 
           <div className="p-3 rounded border border-secondary mb-3">
             <h2 className="h4 mb-1">{show?.movieId?.title}</h2>
@@ -112,7 +125,8 @@ export default function BookingConfirmationPage() {
             </div>
             {successPayment?.paidAt && (
               <div className="im-muted small mt-3 pt-2 border-top border-secondary">
-                Paid on {formatDateTimeIST(successPayment.paidAt)} (Order: {successPayment.gatewayOrderId})
+                Paid on {formatDateTimeIST(successPayment.paidAt)} (Order: {successPayment.gatewayOrderId}
+                {successPayment.gatewayPaymentId ? ` • Ref: ${successPayment.gatewayPaymentId}` : ''})
               </div>
             )}
           </div>

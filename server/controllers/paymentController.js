@@ -1,12 +1,22 @@
 import {
   createPaymentOrder,
   verifyAndConfirmPayment,
+  completeDemoPayment,
   recordPaymentFailure,
   getPaymentsForBooking,
   processGatewayRefund,
   handleRazorpayWebhook,
+  getPublicPaymentConfig,
 } from '../services/paymentService.js'
 import { isPlainObject } from '../middleware/validate.js'
+
+export async function getPaymentConfig(req, res, next) {
+  try {
+    return res.status(200).json(getPublicPaymentConfig())
+  } catch (error) {
+    return next(error)
+  }
+}
 
 export async function createOrder(req, res, next) {
   try {
@@ -46,6 +56,32 @@ export async function verifyPayment(req, res, next) {
       message: result.message,
       booking: result.booking,
       payment: result.payment,
+      ...(result.notification ? { notification: result.notification } : {}),
+    })
+  } catch (error) {
+    return next(error)
+  }
+}
+
+export async function completeDemo(req, res, next) {
+  try {
+    if (!isPlainObject(req.body)) {
+      return res.status(400).json({ message: 'Invalid request payload' })
+    }
+
+    const { bookingId, orderId, outcome } = req.body
+    const result = await completeDemoPayment({
+      userId: req.user._id,
+      bookingId,
+      orderId,
+      outcome,
+    })
+
+    return res.status(result.statusCode).json({
+      message: result.message,
+      booking: result.booking,
+      payment: result.payment,
+      ...(result.notification ? { notification: result.notification } : {}),
     })
   } catch (error) {
     return next(error)
@@ -69,6 +105,7 @@ export async function failPayment(req, res, next) {
       message: 'Payment failure recorded',
       payment: result.payment,
       booking: result.booking,
+      ...(result.notification ? { notification: result.notification } : {}),
     })
   } catch (error) {
     return next(error)
@@ -98,6 +135,7 @@ export async function refundPayment(req, res, next) {
           : 'Refund initiated and awaiting gateway confirmation',
       payment: result.payment,
       booking: result.booking,
+      ...(result.notification ? { notification: result.notification } : {}),
     })
   } catch (error) {
     return next(error)

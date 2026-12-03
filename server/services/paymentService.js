@@ -3,10 +3,60 @@ import mongoose from 'mongoose'
 import Booking from '../models/bookingModel.js'
 import Seat from '../models/seatModel.js'
 import Payment from '../models/paymentModel.js'
-import { getPaymentGateway } from '../config/razorpay.js'
+import { getPaymentGateway, getPaymentMode } from '../config/razorpay.js'
 import { releaseExpiredLocks } from './seatService.js'
 import { emitShowSeatsUpdated } from '../config/socket.js'
 import { assertValidObjectId, createHttpError } from '../middleware/validate.js'
+import {
+  sendBookingConfirmationEmail,
+  sendRefundProcessedEmail,
+} from './emailService.js'
+
+function isDemoDatabaseAllowed() {
+  const dbName = mongoose.connection?.name || ''
+  return /(demo|test)/i.test(dbName)
+}
+
+function assertDemoModeReady() {
+  const mode = getPaymentMode()
+  if (mode !== 'demo') {
+    throw createHttpError(403, 'Demo payment mode is not enabled on this server')
+  }
+  if (!isDemoDatabaseAllowed()) {
+    throw createHttpError(503, 'Demo payments are restricted to an isolated demo or test database')
+  }
+}
+
+export function getPublicPaymentConfig() {
+  let paymentMode = 'razorpay'
+  let invalidModeMsg = null
+  try {
+    paymentMode = getPaymentMode()
+  } catch (err) {
+    invalidModeMsg = err.message
+  }
+
+  let razorpayConfigured = false
+  let liveKeyBlocked = false
+  try {
+    razorpayConfigured = Boolean(getPaymentGateway())
+  } catch (err) {
+    if (err?.statusCode === 503) {
+      liveKeyBlocked = true
+    }
+  }
+
+  const demoAllowedOnDatabase = isDemoDatabaseAllowed()
+
+  return {
+    paymentMode,
+    isDemoEnabled: paymentMode === 'demo' && demoAllowedOnDatabase,
+    demoAllowedOnDatabase,
+    razorpayConfigured,
+    liveKeyBlocked,
+    configurationError: invalidModeMsg,
+  }
+}
 
 function verifyHmacSignature(payload, providedSignature, secret) {
   if (!secret || typeof providedSignature !== 'string' || !providedSignature.trim()) {
@@ -24,9 +74,15 @@ function verifyHmacSignature(payload, providedSignature, secret) {
 export async function createPaymentOrder({ bookingId, userId }) {
   assertValidObjectId(bookingId, 'bookingId')
 
-  const gateway = getPaymentGateway()
-  if (!gateway) {
-    throw createHttpError(503, 'Payment gateway is not configured')
+  const mode = getPaymentMode()
+  let gateway = null
+  if (mode === 'demo') {
+    assertDemoModeReady()
+  } else {
+    gateway = getPaymentGateway()
+    if (!gateway) {
+      throw createHttpError(503, 'Payment gateway is not configured')
+    }
   }
 
   const booking = await Booking.findById(bookingId).lean()
@@ -71,20 +127,46 @@ export async function createPaymentOrder({ bookingId, userId }) {
     throw createHttpError(409, 'Seat reservation is no longer valid; please select seats again')
   }
 
-  // Reuse an open order if one already exists for this pending booking
+  // Reuse an open order matching current payment mode for this pending booking
   const openOrder = await Payment.findOne({
     bookingId: refreshedBooking._id,
     status: 'created',
+    mode,
     amount: refreshedBooking.totalAmount,
   }).lean()
 
   if (openOrder) {
     return {
+      mode,
+      isSimulated: mode === 'demo',
       orderId: openOrder.gatewayOrderId,
       amount: openOrder.amount,
       currency: openOrder.currency,
-      keyId: process.env.RAZORPAY_KEY_ID || null,
+      keyId: mode === 'demo' ? null : process.env.RAZORPAY_KEY_ID || null,
       payment: openOrder,
+    }
+  }
+
+  if (mode === 'demo') {
+    const demoOrderId = `demo_ord_${crypto.randomBytes(6).toString('hex')}`
+    const payment = await Payment.create({
+      bookingId: refreshedBooking._id,
+      gatewayOrderId: demoOrderId,
+      amount: refreshedBooking.totalAmount,
+      currency: 'INR',
+      mode: 'demo',
+      isSimulated: true,
+      status: 'created',
+    })
+
+    return {
+      mode: 'demo',
+      isSimulated: true,
+      orderId: payment.gatewayOrderId,
+      amount: payment.amount,
+      currency: payment.currency,
+      keyId: null,
+      payment,
     }
   }
 
@@ -100,10 +182,14 @@ export async function createPaymentOrder({ bookingId, userId }) {
     gatewayOrderId: gatewayOrder.id,
     amount: refreshedBooking.totalAmount,
     currency: gatewayOrder.currency || 'INR',
+    mode: 'razorpay',
+    isSimulated: false,
     status: 'created',
   })
 
   return {
+    mode: 'razorpay',
+    isSimulated: false,
     orderId: payment.gatewayOrderId,
     amount: payment.amount,
     currency: payment.currency,
@@ -275,6 +361,10 @@ export async function verifyAndConfirmPayment({
     throw createHttpError(404, 'Payment order not found')
   }
 
+  if (payment.mode === 'demo' || payment.isSimulated) {
+    throw createHttpError(400, 'Simulated demo orders must be completed via the demo checkout endpoint')
+  }
+
   const booking = await Booking.findById(payment.bookingId).lean()
   if (!booking) {
     throw createHttpError(404, 'Booking not found')
@@ -367,11 +457,128 @@ export async function verifyAndConfirmPayment({
     }
   }
 
+  const notification = await sendBookingConfirmationEmail({
+    bookingId: outcome.booking._id,
+    isSimulated: false,
+  })
+
   return {
     statusCode: 200,
     message: 'Payment verified and booking confirmed',
     booking: outcome.booking,
     payment: outcome.payment,
+    notification,
+  }
+}
+
+export async function completeDemoPayment({ userId, bookingId, orderId, outcome }) {
+  assertDemoModeReady()
+  assertValidObjectId(bookingId, 'bookingId')
+
+  if (typeof orderId !== 'string' || !orderId.trim()) {
+    throw createHttpError(400, 'orderId is required')
+  }
+
+  const normalizedOutcome = typeof outcome === 'string' ? outcome.trim().toLowerCase() : ''
+  if (!['success', 'failed', 'cancelled'].includes(normalizedOutcome)) {
+    throw createHttpError(400, 'outcome must be success, failed, or cancelled')
+  }
+
+  const payment = await Payment.findOne({ gatewayOrderId: orderId.trim() })
+  if (!payment) {
+    throw createHttpError(404, 'Demo payment order not found')
+  }
+
+  if (payment.mode !== 'demo' || !payment.isSimulated) {
+    throw createHttpError(403, 'Non-demo payment orders cannot be completed via demo mode')
+  }
+
+  if (String(payment.bookingId) !== String(bookingId)) {
+    throw createHttpError(400, 'Payment order does not belong to the specified booking')
+  }
+
+  const booking = await Booking.findById(bookingId)
+  if (!booking) {
+    throw createHttpError(404, 'Booking not found')
+  }
+
+  if (String(booking.userId) !== String(userId)) {
+    throw createHttpError(403, 'Access denied: you do not own this booking')
+  }
+
+  if (['success', 'refund_pending', 'refunded'].includes(payment.status)) {
+    return {
+      statusCode: 200,
+      message: 'Demo payment already processed',
+      booking: booking.toObject(),
+      payment: payment.toObject(),
+    }
+  }
+
+  if (normalizedOutcome === 'failed' || normalizedOutcome === 'cancelled') {
+    if (payment.status === 'created') {
+      payment.status = 'failed'
+      payment.reconciliationNote =
+        normalizedOutcome === 'cancelled'
+          ? 'Demo checkout cancelled by user'
+          : 'Simulated demo payment failure'
+      await payment.save()
+    }
+    if (booking.status === 'pending') {
+      booking.paymentStatus = 'failed'
+      await booking.save()
+    }
+
+    return {
+      statusCode: 200,
+      message:
+        normalizedOutcome === 'cancelled'
+          ? 'Demo payment cancelled'
+          : 'Simulated demo payment failed',
+      booking: booking.toObject(),
+      payment: payment.toObject(),
+    }
+  }
+
+  await releaseExpiredLocks(booking.showId)
+  const demoPaymentId = `demo_pay_${crypto.randomBytes(6).toString('hex')}`
+  const captureOutcome = await finalizeCapturedPayment({
+    paymentRecord: payment,
+    gatewayPaymentId: demoPaymentId,
+    paymentMethod: 'demo_simulated',
+    gatewayAmount: payment.amount,
+    gatewayCurrency: payment.currency,
+  })
+
+  if (captureOutcome.type === 'duplicate_capture') {
+    return {
+      statusCode: 409,
+      message: 'Booking already has a settled payment',
+      booking: captureOutcome.booking,
+      payment: captureOutcome.payment,
+    }
+  }
+
+  if (captureOutcome.type === 'delayed_refund_pending') {
+    return {
+      statusCode: 409,
+      message: 'Seat reservation expired before demo confirmation; payment recorded as refund_pending',
+      booking: captureOutcome.booking,
+      payment: captureOutcome.payment,
+    }
+  }
+
+  const notification = await sendBookingConfirmationEmail({
+    bookingId: captureOutcome.booking._id,
+    isSimulated: true,
+  })
+
+  return {
+    statusCode: 200,
+    message: 'Demo payment confirmed (no real money involved)',
+    booking: captureOutcome.booking,
+    payment: captureOutcome.payment,
+    notification,
   }
 }
 
@@ -383,6 +590,10 @@ export async function recordPaymentFailure({ userId, razorpayOrderId, reason }) 
   const payment = await Payment.findOne({ gatewayOrderId: razorpayOrderId.trim() })
   if (!payment) {
     throw createHttpError(404, 'Payment order not found')
+  }
+
+  if (payment.mode === 'demo' || payment.isSimulated) {
+    throw createHttpError(400, 'Simulated demo orders must be completed via the demo checkout endpoint')
   }
 
   const booking = await Booking.findById(payment.bookingId)
@@ -432,11 +643,6 @@ export async function getPaymentsForBooking({ bookingId, requestingUser }) {
 export async function processGatewayRefund({ paymentId }) {
   assertValidObjectId(paymentId, 'paymentId')
 
-  const gateway = getPaymentGateway()
-  if (!gateway) {
-    throw createHttpError(503, 'Payment gateway is not configured')
-  }
-
   const payment = await Payment.findById(paymentId)
   if (!payment) {
     throw createHttpError(404, 'Payment not found')
@@ -455,10 +661,24 @@ export async function processGatewayRefund({ paymentId }) {
     throw createHttpError(400, 'Cannot refund payment without a gatewayPaymentId')
   }
 
-  // Call external gateway outside transaction
-  const gwRefund = await gateway.payments.refund(payment.gatewayPaymentId, {
-    amount: payment.amount,
-  })
+  let gwRefund = null
+  if (payment.mode === 'demo' || payment.isSimulated) {
+    assertDemoModeReady()
+    gwRefund = {
+      id: `demo_rfnd_${crypto.randomBytes(6).toString('hex')}`,
+      status: 'processed',
+    }
+  } else {
+    const gateway = getPaymentGateway()
+    if (!gateway) {
+      throw createHttpError(503, 'Payment gateway is not configured')
+    }
+
+    // Call external gateway outside transaction
+    gwRefund = await gateway.payments.refund(payment.gatewayPaymentId, {
+      amount: payment.amount,
+    })
+  }
 
   const session = await mongoose.startSession()
   let updatedPayment = null
@@ -489,10 +709,20 @@ export async function processGatewayRefund({ paymentId }) {
     await session.endSession()
   }
 
+  let notification = null
+  if (updatedPayment?.status === 'refunded' && updatedBooking) {
+    notification = await sendRefundProcessedEmail({
+      bookingId: updatedBooking._id,
+      amountPaise: updatedPayment.amount,
+      refundId: updatedPayment.gatewayRefundId,
+    })
+  }
+
   return {
     alreadyRefunded: false,
     payment: updatedPayment,
     booking: updatedBooking,
+    notification,
   }
 }
 
@@ -519,13 +749,19 @@ export async function handleRazorpayWebhook({ rawBody, signature, payload }) {
     if (['success', 'refund_pending', 'refunded'].includes(payment.status)) {
       return { handled: true, idempotent: true }
     }
-    await finalizeCapturedPayment({
+    const outcome = await finalizeCapturedPayment({
       paymentRecord: payment,
       gatewayPaymentId: entity.id,
       paymentMethod: entity.method,
       gatewayAmount: entity.amount,
       gatewayCurrency: entity.currency,
     })
+    if (outcome?.type === 'confirmed') {
+      await sendBookingConfirmationEmail({
+        bookingId: outcome.booking._id,
+        isSimulated: false,
+      })
+    }
     return { handled: true, event }
   }
 
@@ -553,6 +789,7 @@ export async function handleRazorpayWebhook({ rawBody, signature, payload }) {
     }
 
     const session = await mongoose.startSession()
+    let refundedContext = null
     try {
       await session.withTransaction(async () => {
         const payment = await Payment.findOne({
@@ -574,9 +811,19 @@ export async function handleRazorpayWebhook({ rawBody, signature, payload }) {
           { $set: { paymentStatus: 'refunded' } },
           { session }
         )
+
+        refundedContext = {
+          bookingId: payment.bookingId,
+          amountPaise: payment.amount,
+          refundId: payment.gatewayRefundId,
+        }
       })
     } finally {
       await session.endSession()
+    }
+
+    if (refundedContext) {
+      await sendRefundProcessedEmail(refundedContext)
     }
 
     return { handled: true, event }

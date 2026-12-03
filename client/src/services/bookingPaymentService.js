@@ -35,8 +35,18 @@ export async function cancelBooking(bookingId) {
   return data
 }
 
+export async function fetchPaymentConfig(signal) {
+  const { data } = await api.get('/api/payments/config', { signal })
+  return data
+}
+
 export async function createPaymentOrder(bookingId) {
   const { data } = await api.post('/api/payments/create-order', { bookingId })
+  return data
+}
+
+export async function completeDemoPayment(payload) {
+  const { data } = await api.post('/api/payments/demo/complete', payload)
   return data
 }
 
